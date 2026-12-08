@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.1
+### Changed
+- *Grid power* keeps its last reading across 1-2 brief `/ocpp/meterInfo` errors instead of
+  dropping to unknown right away, and backs off only after 3 consecutive failures (every 5
+  minutes if it has worked before, every 6 hours if it has never answered).
+- Disabling *Grid power* in Home Assistant stops polling `/ocpp/meterInfo`.
+- Documented the sign of *Grid power* (positive = importing from the grid, negative = exporting).
+- Simplified staged plan alignment by removing the internal sync cache.
+
 ## 0.13.0
 ### New
 - *Grid power* (sensor, W): power measured at the grid connection by the charger's CT or meter,
