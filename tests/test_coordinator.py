@@ -12,7 +12,6 @@ from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.growatt_thor_cloud.api import GrowattThorApiError
-from custom_components.growatt_thor_cloud.const import DOMAIN
 
 from .common import call, set_charging, set_config, set_connector, setup_integration, state
 from .conftest import CHARGERS, SN
@@ -284,8 +283,7 @@ async def test_device_registry_updates_on_rename_and_firmware_change(
     entry = await setup_integration(hass)
     coordinator = entry.runtime_data
     registry = dr.async_get(hass)
-    device = registry.async_get_device(identifiers={(DOMAIN, SN)})
-    assert device is not None
+    [device] = dr.async_entries_for_config_entry(registry, entry.entry_id)
     assert device.name == SN
     assert device.sw_version == "THOR_07ASB-VA1.2.3.0-NOVO"
 
@@ -294,7 +292,6 @@ async def test_device_registry_updates_on_rename_and_firmware_change(
     freezer.tick(timedelta(minutes=5))
     await coordinator.async_refresh()
 
-    updated = registry.async_get_device(identifiers={(DOMAIN, SN)})
-    assert updated is not None
+    [updated] = dr.async_entries_for_config_entry(registry, entry.entry_id)
     assert updated.name == "Garage Wallbox"
     assert updated.sw_version == "THOR_07ASB-VA1.3.0.0-NOVO"

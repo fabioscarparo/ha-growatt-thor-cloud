@@ -300,9 +300,9 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
     def _sync_devices(self, chargers: dict[str, ThorCharger]) -> None:
         """Keep the device registry in step when a charger is renamed or updated."""
         registry = dr.async_get(self.hass)
-        for sn, charger in chargers.items():
-            device = registry.async_get_device(identifiers={(DOMAIN, sn)})
-            if device is None:
+        for device in dr.async_entries_for_config_entry(registry, self.config_entry.entry_id):
+            sn = next((ident for domain, ident in device.identifiers if domain == DOMAIN), None)
+            if sn is None or (charger := chargers.get(sn)) is None:
                 continue
             config = charger.config
             name = charger.summary.get("name") or sn

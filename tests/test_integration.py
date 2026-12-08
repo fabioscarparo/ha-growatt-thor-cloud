@@ -574,7 +574,7 @@ async def test_grid_power_omitted_without_sampling_device(hass: HomeAssistant, m
     """Chargers without a CT or meter do not create the Grid power sensor."""
     set_config(mock_api, G_ExternalSamplingCurWring=-1)
     await setup_integration(hass)
-    assert _state(hass, "sensor", "grid_power") is None
+    assert er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{SN}_grid_power") is None
 
 
 async def test_today_energy_resets_at_midnight(hass: HomeAssistant, mock_api, freezer) -> None:
