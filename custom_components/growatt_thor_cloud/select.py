@@ -148,7 +148,6 @@ class ThorChargeModeSelect(ThorEntity, SelectEntity):
                 fields = charge_mode_fields(self.charger, mode)
             await self.coordinator.api.async_set_charge_mode(self._sn, CONNECTOR_ID, fields)
         self.charger.charge_mode.update(fields)
-        self.coordinator.invalidate_plan(self._sn)
         self.async_write_ha_state()
         await self.coordinator.async_refresh_after_write()
 
@@ -206,9 +205,7 @@ class ThorPlanSelect(ThorEntity, SelectEntity, RestoreEntity):
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
         if last and last.state in self.options:
-            plan = self.coordinator.plan(self._sn)
-            setattr(plan, self.entity_description.plan_field, last.state)
-            plan.synced = False
+            setattr(self.coordinator.plan(self._sn), self.entity_description.plan_field, last.state)
 
     @property
     def current_option(self) -> str | None:

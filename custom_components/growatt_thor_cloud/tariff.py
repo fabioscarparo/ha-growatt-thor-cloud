@@ -134,4 +134,3 @@ async def async_set_tariff(
     await coordinator.api.async_set_tariff(sn, price_conf)
     # ThorCharger.price_conf reads the settings first.
     charger.config["priceConf"] = price_conf
-    coordinator.invalidate_plan(sn)

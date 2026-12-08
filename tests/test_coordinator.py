@@ -9,11 +9,19 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.growatt_thor_cloud.api import GrowattThorApiError
 
-from .common import call, set_charging, set_config, set_connector, setup_integration, state
+from .common import (
+    call,
+    entity_id,
+    set_charging,
+    set_config,
+    set_connector,
+    setup_integration,
+    state,
+)
 from .conftest import CHARGERS, SN
 
 
@@ -249,31 +257,84 @@ async def test_meter_power_skipped_without_sampling_device(hass: HomeAssistant, 
     mock_api.async_get_meter_power.assert_not_awaited()
 
 
-async def test_meter_power_failure_backs_off_then_recovers(
+async def test_meter_power_keeps_value_on_brief_errors_then_backs_off(
     hass: HomeAssistant, mock_api, freezer
 ) -> None:
-    """A failing /ocpp/meterInfo is retried with settings every 5 min, then resumes normal polls."""
-    mock_api.async_get_meter_power.side_effect = GrowattThorApiError("code 1")
+    """1-2 transient errors keep the last value; 3 in a row drop it and back off to 5 min."""
     entry = await setup_integration(hass)
     coordinator = entry.runtime_data
-    assert entry.state is ConfigEntryState.LOADED
-    assert state(hass, "sensor", "grid_power").state == "unknown"
+    assert state(hass, "sensor", "grid_power").state == "1250.0"
     assert mock_api.async_get_meter_power.await_count == 1
 
-    # Fast poll skips the failing endpoint.
+    # First two failures preserve the last reading and keep polling on the next refresh.
+    mock_api.async_get_meter_power.side_effect = GrowattThorApiError("timeout")
     await coordinator.async_refresh()
-    assert mock_api.async_get_meter_power.await_count == 1
+    assert state(hass, "sensor", "grid_power").state == "1250.0"
+    assert mock_api.async_get_meter_power.await_count == 2
 
-    # Next 5-minute settings refresh retries and recovers.
+    await coordinator.async_refresh()
+    assert state(hass, "sensor", "grid_power").state == "1250.0"
+    assert mock_api.async_get_meter_power.await_count == 3
+
+    # Third consecutive failure drops the value to unknown and starts the 5-minute back-off.
+    await coordinator.async_refresh()
+    assert state(hass, "sensor", "grid_power").state == "unknown"
+    assert mock_api.async_get_meter_power.await_count == 4
+
+    # Fast poll skips the failing endpoint while backed off.
+    await coordinator.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 4
+
+    # Next 5-minute settings refresh retries and recovers to fast polling.
     mock_api.async_get_meter_power.side_effect = lambda sn: 2150.0
     freezer.tick(timedelta(minutes=5))
     await coordinator.async_refresh()
-    assert mock_api.async_get_meter_power.await_count == 2
+    assert mock_api.async_get_meter_power.await_count == 5
     assert state(hass, "sensor", "grid_power").state == "2150.0"
 
-    # Once working again, normal fast polls keep reading it.
+    await coordinator.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 6
+
+
+async def test_meter_power_never_seen_backs_off_to_firmware_interval(
+    hass: HomeAssistant, mock_api, freezer
+) -> None:
+    """When /ocpp/meterInfo never answers (e.g. default CT=0 without clamp), back off to 6 h."""
+    mock_api.async_get_meter_power.side_effect = GrowattThorApiError("code 1")
+    entry = await setup_integration(hass)
+    coordinator = entry.runtime_data
+    assert state(hass, "sensor", "grid_power").state == "unknown"
+
+    # Second and third attempts hit the failure threshold.
+    await coordinator.async_refresh()
     await coordinator.async_refresh()
     assert mock_api.async_get_meter_power.await_count == 3
+
+    # Skipped even on 5-minute settings refreshes.
+    freezer.tick(timedelta(minutes=5))
+    await coordinator.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 3
+
+    # Retried on the 6-hour firmware cycle.
+    mock_api.async_get_meter_power.side_effect = lambda sn: 900.0
+    freezer.tick(timedelta(hours=6))
+    await coordinator.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 4
+    assert state(hass, "sensor", "grid_power").state == "900.0"
+
+
+async def test_meter_power_skipped_when_entity_disabled(hass: HomeAssistant, mock_api) -> None:
+    """Disabling Grid power in Home Assistant stops polling /ocpp/meterInfo."""
+    entry = await setup_integration(hass)
+    assert mock_api.async_get_meter_power.await_count == 1
+
+    er.async_get(hass).async_update_entity(
+        entity_id(hass, "sensor", "grid_power"), disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 1
 
 
 async def test_device_registry_updates_on_rename_and_firmware_change(

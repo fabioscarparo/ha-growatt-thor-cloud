@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
-from unittest.mock import patch
 
 import pytest
 
@@ -13,7 +12,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import mock_restore_cache_with_extra_data
 
-from custom_components.growatt_thor_cloud import schedule
 from custom_components.growatt_thor_cloud.const import DOMAIN
 from custom_components.growatt_thor_cloud.coordinator import ChargePlan, ThorCharger
 from custom_components.growatt_thor_cloud.schedule import (
@@ -529,15 +527,6 @@ async def test_reservations_read_only_when_needed(
     count = mock_api.async_get_reservations.await_count
     await coordinator.async_refresh()
     assert mock_api.async_get_reservations.await_count == count + 1
-
-
-async def test_plan_synced_once_per_update(hass: HomeAssistant, mock_api) -> None:
-    """Reading all plan entities syncs the charger snapshot once per coordinator update."""
-    entry = await setup_integration(hass)
-    coordinator = entry.runtime_data
-    with patch.object(schedule, "_sync_start", wraps=schedule._sync_start) as spy:
-        await coordinator.async_refresh()
-        assert spy.call_count == 1
 
 
 # --- Off-peak rules ---------------------------------------------------------

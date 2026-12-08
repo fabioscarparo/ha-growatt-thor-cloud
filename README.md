@@ -86,7 +86,7 @@ chargers*) are refused with a message, and the entities keep showing their value
 | Current, Voltage | sensor | |
 | Energy charged today | sensor, kWh | energy charged since midnight: the sessions that ended today plus the one in progress; for a session open at midnight, only the part charged after it |
 | Fast - Next scheduled start | timestamp | `every_day`, `limit`, `limit_value` attributes |
-| Grid power | sensor, W | chargers with a CT or meter only: power measured at the grid connection |
+| Grid power | sensor, W | chargers with a CT or meter only: power at the grid connection (positive = importing from the grid, negative = exporting) |
 | Last charge | timestamp | end of the last session |
 | Last charge - Cost, Duration, Energy, Start | sensor | the last session, still shown once the session sensors reset |
 | Load balancing limit | sensor, kW | household limit that load balancing applies, while it is on; its time slots (days, from, to, kW) in the `slots` attribute |
@@ -325,7 +325,7 @@ Growatt's servers may rate limit frequent requests. The integration:
   list, settings, scheduled starts and charge history only every 5 minutes (the scheduled starts
   also right after a change, when a reserved state starts or ends, and around a scheduled start
   time; the history also as soon as a session ends; grid power only on chargers with a CT or
-  meter, backing off to every 5 minutes if the endpoint does not answer);
+  meter while the sensor is enabled, backing off after 3 consecutive failures);
 - after a change made from Home Assistant, shows the new value right away and reads the
   settings again about 2 minutes later, once the charger has applied it (it takes about a
   minute): reading them sooner would bring back the old value;

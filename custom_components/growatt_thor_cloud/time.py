@@ -91,7 +91,6 @@ class ThorPlanTime(ThorEntity, TimeEntity, RestoreEntity):
         setattr(plan, self.entity_description.plan_field, value)
         if self.entity_description.live == LIVE_OFF_PEAK:
             plan.off_peak_staged = True
-        plan.synced = False
 
     @property
     def extra_restore_state_data(self) -> PlanStoredData:

@@ -10,7 +10,11 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import device_registry as dr, issue_registry as ir
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -52,6 +56,8 @@ CLOCK_RETRY = timedelta(days=1)
 FIRMWARE_REFRESH_INTERVAL = timedelta(hours=6)
 # Poll the reservation list on every update while a scheduled start is within this window.
 RESERVATION_DUE_WINDOW = timedelta(minutes=5)
+# Consecutive /ocpp/meterInfo failures before dropping the reading and backing off.
+METER_FAILURE_THRESHOLD = 3
 
 type GrowattThorConfigEntry = ConfigEntry[GrowattThorCoordinator]
 
@@ -193,8 +199,6 @@ class ChargePlan:
     # user staged their own values since (see schedule._sync_start).
     start_followed: str | None = None
     start_staged: bool = False
-    # True while aligned with the current coordinator snapshot (see schedule.effective_plan).
-    synced: bool = False
 
 
 class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
@@ -237,8 +241,9 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         self.clock_sync: set[str] = set()
         # Last automatic alignment per charger: the values sent and when.
         self._clock_sent: dict[str, tuple[tuple[str, str], datetime]] = {}
-        # Chargers whose last /ocpp/meterInfo call failed; retried with the settings.
-        self._meter_failed: set[str] = set()
+        # Consecutive /ocpp/meterInfo failures per charger, and chargers where it has worked.
+        self._meter_failures: dict[str, int] = {}
+        self._meter_seen: set[str] = set()
 
     @property
     def base_interval(self) -> timedelta:
@@ -248,11 +253,6 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
     def plan(self, sn: str) -> ChargePlan:
         """Staged schedule and Boost values for a charger."""
         return self.plans.setdefault(sn, ChargePlan())
-
-    def invalidate_plan(self, sn: str) -> None:
-        """Re-align a charger's plan with its snapshot on the next read."""
-        if plan := self.plans.get(sn):
-            plan.synced = False
 
     async def async_refresh_after_write(self) -> None:
         """Refresh soon to show a change, and read the settings once it is confirmed.
@@ -290,12 +290,19 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         self._failures = 0
         self.update_interval = self._base_interval
         self._last_success = dt_util.utcnow()
-        for plan in self.plans.values():
-            plan.synced = False
         self._sync_devices(chargers)
         self._check_clocks(chargers)
         self._keep_clocks_aligned(chargers)
         return chargers
+
+    def _meter_sensor_disabled(self, sn: str) -> bool:
+        """Whether the user disabled this charger's Grid power entity in Home Assistant."""
+        registry = er.async_get(self.hass)
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{sn}_grid_power")
+        if entity_id is None:
+            return False
+        entry = registry.async_get(entity_id)
+        return entry is not None and entry.disabled
 
     def _sync_devices(self, chargers: dict[str, ThorCharger]) -> None:
         """Keep the device registry in step when a charger is renamed or updated."""
@@ -507,21 +514,32 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
                     # Secondary data: keep the last check instead of failing the update.
                     _LOGGER.debug("Firmware version check not available for %s: %s", sn, err)
             meter_power: float | None = None
-            # Grid power is only available on chargers with a CT or meter. If /ocpp/meterInfo
-            # fails, back off until the next settings refresh instead of retrying every minute.
-            if str(config.get("G_ExternalSamplingCurWring")) not in SAMPLING_DEVICES:
-                self._meter_failed.discard(sn)
-            elif refresh_config or previous is None or sn not in self._meter_failed:
-                try:
-                    meter_power = await self.api.async_get_meter_power(sn)
-                except GrowattThorApiError as err:
-                    self._meter_failed.add(sn)
-                    _LOGGER.debug("Meter power not available for %s: %s", sn, err)
-                else:
-                    if meter_power is None:
-                        self._meter_failed.add(sn)
+            # Grid power is only polled on chargers with a CT or meter while the sensor is
+            # enabled. Transient failures keep the last value; after METER_FAILURE_THRESHOLD
+            # failures in a row, back off to 5 min (or 6 h if it has never answered).
+            if (
+                str(config.get("G_ExternalSamplingCurWring")) not in SAMPLING_DEVICES
+                or self._meter_sensor_disabled(sn)
+            ):
+                self._meter_failures.pop(sn, None)
+            else:
+                failures = self._meter_failures.get(sn, 0)
+                backoff_due = refresh_config if sn in self._meter_seen else refresh_firmware
+                if failures < METER_FAILURE_THRESHOLD or backoff_due:
+                    try:
+                        reading = await self.api.async_get_meter_power(sn)
+                    except GrowattThorApiError as err:
+                        _LOGGER.debug("Meter power not available for %s: %s", sn, err)
+                        reading = None
+                    if reading is not None:
+                        meter_power = reading
+                        self._meter_failures.pop(sn, None)
+                        self._meter_seen.add(sn)
                     else:
-                        self._meter_failed.discard(sn)
+                        failures += 1
+                        self._meter_failures[sn] = failures
+                        if failures < METER_FAILURE_THRESHOLD and previous is not None:
+                            meter_power = previous.meter_power
             chargers[sn] = ThorCharger(
                 sn=sn,
                 summary=summary,
@@ -535,7 +553,8 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
                 firmware=firmware,
                 meter_power=meter_power,
             )
-        self._meter_failed &= chargers.keys()
+        self._meter_failures = {k: v for k, v in self._meter_failures.items() if k in chargers}
+        self._meter_seen &= chargers.keys()
         if refresh_config:
             self._config_fetched_at = now
         if refresh_firmware:

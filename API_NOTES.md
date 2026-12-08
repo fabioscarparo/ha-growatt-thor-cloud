@@ -36,7 +36,7 @@ Field meanings were checked against a real THOR 07AS-P-V1 (firmware
 | `/ocpp/api/configInfo` | `sn, userId, lan` | Charger settings, network info, firmware `version`, `deviceModel` |
 | `/ocpp/chargeMode` | `cmd:"select", chargeId, connectorId (int), userId` | Current charge mode |
 | `/ocpp/api/chargeRecord` | `sn, page, psize, userId, lan` | Sessions, newest first (see below) |
-| `/ocpp/meterInfo` | `cmd:"meterInfo", chargeId, lan` | `data` = power measured by the CT or meter, W (non-zero `code` when none is available) |
+| `/ocpp/meterInfo` | `cmd:"meterInfo", chargeId, lan` | `data` = power measured by the CT or meter, W (positive = importing from the grid, negative = exporting; non-zero `code` when none is available) |
 | `/ocpp/api/timeZoneList2` | `{}` | Time zones for `sysTimeZone` |
 | `/ocpp/tcharg/tfirmware/` | `cmd:"f_charger_version", chargeId, lan` | `data[0]`: `nowVersion`, `newVersion`, `needUpdate` (text, `"false"` while nothing newer is offered; read as yes for `"true"` or `1`) |
 | `/ocpp/api/` | `cmd` + fields | Misc commands by `cmd`, below |
