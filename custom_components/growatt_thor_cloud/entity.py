@@ -34,8 +34,8 @@ class ThorEntity(CoordinatorEntity[GrowattThorCoordinator]):
             connections={(CONNECTION_NETWORK_MAC, mac)} if mac else set(),
             name=charger.summary.get("name") or sn,
             manufacturer=charger.summary.get("vendor") or "Growatt",
-            model=config.get("deviceModel") or config.get("model"),
-            sw_version=config.get("version"),
+            model=config.get("deviceModel") or config.get("model") or None,
+            sw_version=config.get("version") or None,
             serial_number=sn,
         )
 

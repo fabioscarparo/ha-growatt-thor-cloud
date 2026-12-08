@@ -209,7 +209,7 @@ def effective_plan(coordinator: GrowattThorCoordinator, sn: str) -> ChargePlan:
     """
     plan = coordinator.plan(sn)
     charger = (coordinator.data or {}).get(sn)
-    if charger is None:
+    if charger is None or plan.synced:
         return plan
     _sync_start(plan, charger)
     _sync_off_peak(plan, charger)
@@ -217,6 +217,7 @@ def effective_plan(coordinator: GrowattThorCoordinator, sn: str) -> ChargePlan:
         _sync_boost(plan, charger)
     if is_import_grid_on(charger):
         plan.import_grid = to_float(charger.charge_mode.get("importGrid"))
+    plan.synced = True
     return plan
 
 
@@ -263,6 +264,7 @@ async def async_set_boost(
     fields = boost_fields(charger, plan, enabled)
     await coordinator.api.async_set_charge_mode(sn, CONNECTOR_ID, fields)
     charger.charge_mode.update(fields)
+    coordinator.invalidate_plan(sn)
 
 
 # --- Off-peak slots -------------------------------------------------------
@@ -349,6 +351,7 @@ async def async_set_off_peak(
     fields = off_peak_fields(charger, plan)
     await coordinator.api.async_set_charge_mode(sn, CONNECTOR_ID, fields)
     charger.charge_mode.update(fields)
+    coordinator.invalidate_plan(sn)
 
 
 # --- Grid import (PV Linkage) ---------------------------------------------
@@ -382,6 +385,7 @@ async def async_set_import_grid(
     fields = import_grid_fields(charger, plan, enabled)
     await coordinator.api.async_set_charge_mode(sn, CONNECTOR_ID, fields)
     charger.charge_mode.update(fields)
+    coordinator.invalidate_plan(sn)
 
 
 # --- Staged values --------------------------------------------------------

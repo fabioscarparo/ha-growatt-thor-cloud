@@ -136,6 +136,9 @@
       "power": {
         "name": "Potenza"
       },
+      "grid_power": {
+        "name": "Potenza di rete"
+      },
       "current": {
         "name": "Corrente"
       },

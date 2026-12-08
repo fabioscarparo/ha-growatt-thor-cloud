@@ -12,6 +12,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
+    async_fire_time_changed,
     mock_restore_cache_with_extra_data,
 )
 
@@ -556,3 +557,41 @@ async def test_firmware_update_entity(hass: HomeAssistant, mock_api) -> None:
     update = _state(hass, "update", "firmware")
     assert update.state == "on"
     assert update.attributes["latest_version"] == "V2.0"
+
+
+async def test_grid_power_sensor(hass: HomeAssistant, mock_api) -> None:
+    """Grid power reports signed Watts from /ocpp/meterInfo when a CT or meter is present."""
+    mock_api.async_get_meter_power.side_effect = lambda sn: -640.0
+    await setup_integration(hass)
+    grid = _state(hass, "sensor", "grid_power")
+    assert grid is not None
+    assert grid.state == "-640.0"
+    assert grid.attributes["unit_of_measurement"] == "W"
+    assert grid.attributes["device_class"] == "power"
+
+
+async def test_grid_power_omitted_without_sampling_device(hass: HomeAssistant, mock_api) -> None:
+    """Chargers without a CT or meter do not create the Grid power sensor."""
+    set_config(mock_api, G_ExternalSamplingCurWring=-1)
+    await setup_integration(hass)
+    assert _state(hass, "sensor", "grid_power") is None
+
+
+async def test_today_energy_resets_at_midnight(hass: HomeAssistant, mock_api, freezer) -> None:
+    """Energy charged today resets at local midnight without waiting for the next cloud poll."""
+    await hass.config.async_set_time_zone("Europe/Rome")
+    freezer.move_to("2026-07-18 23:59:30+02:00")
+    history = [{**SESSION, "transactionId": 10, "endtime": "2026-07-18 08:10:00", "energy": 5.0}]
+    mock_api.async_get_sessions.side_effect = lambda sn, count: [dict(s) for s in history]
+    set_charging(mock_api, energy=7.0)
+    await setup_integration(hass)
+    assert _state(hass, "sensor", "today_energy").state == "12.0"
+    polls = mock_api.async_get_connector.await_count
+
+    freezer.move_to("2026-07-19 00:00:01+02:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert mock_api.async_get_connector.await_count == polls
+    energy = _state(hass, "sensor", "today_energy")
+    assert energy.state == "0.0"
+    assert energy.attributes["last_reset"] == "2026-07-19T00:00:00+02:00"

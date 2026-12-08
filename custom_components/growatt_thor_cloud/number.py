@@ -265,7 +265,9 @@ class ThorPlanNumber(ThorEntity, NumberEntity, RestoreEntity):
             value = self._convert(float(saved))
         except ValueError:
             return  # Unreadable: start unset rather than fail.
-        setattr(self.coordinator.plan(self._sn), self.entity_description.plan_field, value)
+        plan = self.coordinator.plan(self._sn)
+        setattr(plan, self.entity_description.plan_field, value)
+        plan.synced = False
 
     @property
     def extra_restore_state_data(self) -> PlanStoredData:

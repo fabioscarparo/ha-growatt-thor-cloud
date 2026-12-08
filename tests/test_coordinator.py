@@ -9,17 +9,20 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.growatt_thor_cloud.api import GrowattThorApiError
+from custom_components.growatt_thor_cloud.const import DOMAIN
 
-from .common import call, set_charging, set_connector, setup_integration, state
+from .common import call, set_charging, set_config, set_connector, setup_integration, state
+from .conftest import CHARGERS, SN
 
 
 async def test_outage_keeps_data_then_backs_off(hass: HomeAssistant, mock_api, freezer) -> None:
     """Short outages keep the last values; polling slows down and recovers on success."""
     entry = await setup_integration(hass)
     coordinator = entry.runtime_data
-    mock_api.async_get_chargers.side_effect = GrowattThorApiError("rate limited")
+    mock_api.async_get_connector.side_effect = GrowattThorApiError("rate limited")
 
     await coordinator.async_refresh()
     assert coordinator.last_update_success
@@ -32,7 +35,7 @@ async def test_outage_keeps_data_then_backs_off(hass: HomeAssistant, mock_api, f
     assert coordinator.update_interval == timedelta(seconds=300)
     assert state(hass, "sensor", "status").state == "unavailable"
 
-    mock_api.async_get_chargers.side_effect = None
+    set_connector(mock_api)
     await coordinator.async_refresh()
     assert coordinator.last_update_success
     assert coordinator.update_interval == timedelta(seconds=60)
@@ -40,21 +43,25 @@ async def test_outage_keeps_data_then_backs_off(hass: HomeAssistant, mock_api, f
 
 
 async def test_settings_read_every_five_minutes(hass: HomeAssistant, mock_api, freezer) -> None:
-    """Settings are re-read on a slow timer, not right after a write from HA."""
+    """Charger list and settings are re-read on a slow timer, not right after a write from HA."""
     entry = await setup_integration(hass)
     coordinator = entry.runtime_data
+    assert mock_api.async_get_chargers.await_count == 1
     assert mock_api.async_get_config.await_count == 1
 
     await coordinator.async_refresh()
+    assert mock_api.async_get_chargers.await_count == 1
     assert mock_api.async_get_config.await_count == 1
 
     freezer.tick(timedelta(minutes=5))
     await coordinator.async_refresh()
+    assert mock_api.async_get_chargers.await_count == 2
     assert mock_api.async_get_config.await_count == 2
 
     # The charger has not applied a write yet: reading now would show the old value.
     await coordinator.async_refresh_after_write()
     await hass.async_block_till_done()
+    assert mock_api.async_get_chargers.await_count == 2
     assert mock_api.async_get_config.await_count == 2
 
 
@@ -188,17 +195,19 @@ async def test_write_near_config_refresh_keeps_optimistic_value(
 
 
 async def test_removed_charger_turns_unavailable_without_errors(
-    hass: HomeAssistant, mock_api
+    hass: HomeAssistant, mock_api, freezer
 ) -> None:
     """A charger disappearing from /ocpp/api/list turns all its entities unavailable cleanly."""
     entry = await setup_integration(hass)
     coordinator = entry.runtime_data
     mock_api.async_get_chargers.return_value = []
 
+    freezer.tick(timedelta(minutes=5))
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     for domain, key in (
         ("sensor", "status"),
+        ("sensor", "grid_power"),
         ("sensor", "session_cost"),
         ("number", "limit_cost"),
         ("number", "tariff_all_day"),
@@ -231,3 +240,61 @@ async def test_firmware_check_failure_is_not_fatal(hass: HomeAssistant, mock_api
     entry = await setup_integration(hass)
     assert entry.state is ConfigEntryState.LOADED
     assert state(hass, "update", "firmware").state == "unknown"
+
+
+async def test_meter_power_skipped_without_sampling_device(hass: HomeAssistant, mock_api) -> None:
+    """Chargers without a CT or meter never call /ocpp/meterInfo."""
+    set_config(mock_api, G_ExternalSamplingCurWring=-1)
+    entry = await setup_integration(hass)
+    await entry.runtime_data.async_refresh()
+    mock_api.async_get_meter_power.assert_not_awaited()
+
+
+async def test_meter_power_failure_backs_off_then_recovers(
+    hass: HomeAssistant, mock_api, freezer
+) -> None:
+    """A failing /ocpp/meterInfo is retried with settings every 5 min, then resumes normal polls."""
+    mock_api.async_get_meter_power.side_effect = GrowattThorApiError("code 1")
+    entry = await setup_integration(hass)
+    coordinator = entry.runtime_data
+    assert entry.state is ConfigEntryState.LOADED
+    assert state(hass, "sensor", "grid_power").state == "unknown"
+    assert mock_api.async_get_meter_power.await_count == 1
+
+    # Fast poll skips the failing endpoint.
+    await coordinator.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 1
+
+    # Next 5-minute settings refresh retries and recovers.
+    mock_api.async_get_meter_power.side_effect = lambda sn: 2150.0
+    freezer.tick(timedelta(minutes=5))
+    await coordinator.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 2
+    assert state(hass, "sensor", "grid_power").state == "2150.0"
+
+    # Once working again, normal fast polls keep reading it.
+    await coordinator.async_refresh()
+    assert mock_api.async_get_meter_power.await_count == 3
+
+
+async def test_device_registry_updates_on_rename_and_firmware_change(
+    hass: HomeAssistant, mock_api, freezer
+) -> None:
+    """Renaming a charger or updating its firmware updates the HA device registry."""
+    entry = await setup_integration(hass)
+    coordinator = entry.runtime_data
+    registry = dr.async_get(hass)
+    device = registry.async_get_device(identifiers={(DOMAIN, SN)})
+    assert device is not None
+    assert device.name == SN
+    assert device.sw_version == "THOR_07ASB-VA1.2.3.0-NOVO"
+
+    mock_api.async_get_chargers.return_value = [{**CHARGERS[0], "name": "Garage Wallbox"}]
+    set_config(mock_api, version="THOR_07ASB-VA1.3.0.0-NOVO")
+    freezer.tick(timedelta(minutes=5))
+    await coordinator.async_refresh()
+
+    updated = registry.async_get_device(identifiers={(DOMAIN, SN)})
+    assert updated is not None
+    assert updated.name == "Garage Wallbox"
+    assert updated.sw_version == "THOR_07ASB-VA1.3.0.0-NOVO"

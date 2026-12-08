@@ -32,7 +32,11 @@ async def test_relogin_on_expired_token(hass, aioclient_mock) -> None:
     """Lazy login, token header, secret stripping and a single retry on 501."""
     aioclient_mock.post(LOGIN_URL, json={"code": 0, "data": "Success", "token": "t1"})
     aioclient_mock.post(
-        CONFIG_URL, json={"code": 0, "data": {"G_MaxCurrent": 16, "G_WifiPassword": "x"}}
+        CONFIG_URL,
+        json={
+            "code": 0,
+            "data": {"G_MaxCurrent": 16, "G_WifiPassword": "x", "password": "secret"},
+        },
     )
     api = GrowattThorApi(async_get_clientsession(hass), "user", "hash")
 
@@ -245,7 +249,12 @@ async def test_debug_log_masks_credentials(hass, aioclient_mock, caplog) -> None
         CONFIG_URL,
         json={
             "code": 0,
-            "data": {"G_MaxCurrent": 16, "G_WifiPassword": "pw-456", "G_WifiSSID": "MyNet"},
+            "data": {
+                "G_MaxCurrent": 16,
+                "G_WifiPassword": "pw-456",
+                "G_WifiSSID": "MyNet",
+                "password": "pw-secret",
+            },
         },
     )
     api = GrowattThorApi(async_get_clientsession(hass), "user", "pwhash-789")
@@ -253,7 +262,7 @@ async def test_debug_log_masks_credentials(hass, aioclient_mock, caplog) -> None
     await api.async_get_config("SN1")
     assert "/ocpp/api/configInfo" in caplog.text
     assert "G_MaxCurrent" in caplog.text
-    for secret in ("tok-123", "pw-456", "MyNet", "pwhash-789"):
+    for secret in ("tok-123", "pw-456", "MyNet", "pwhash-789", "pw-secret"):
         assert secret not in caplog.text
 
 
@@ -277,3 +286,27 @@ async def test_firmware_version_payload(hass, aioclient_mock) -> None:
         "cmd": "f_charger_version",
         "chargeId": "SN1",
     }
+
+
+async def test_meter_power_payload(hass, aioclient_mock) -> None:
+    """Grid power queries /ocpp/meterInfo with cmd=meterInfo and handles signed and empty values."""
+    meter_url = f"{DEFAULT_BASE_URL}/ocpp/meterInfo"
+    aioclient_mock.post(LOGIN_URL, json={"code": 0, "token": "t"})
+    aioclient_mock.post(meter_url, json={"code": 0, "data": -840})
+    api = GrowattThorApi(async_get_clientsession(hass), "user", "hash")
+
+    assert await api.async_get_meter_power("SN1") == -840.0
+    assert aioclient_mock.mock_calls[-1][2] == {
+        "userId": "SHINEuser",
+        "lan": 1,
+        "cmd": "meterInfo",
+        "chargeId": "SN1",
+    }
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(meter_url, json={"code": 0, "data": None})
+    assert await api.async_get_meter_power("SN1") is None
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(meter_url, json={"code": 0, "data": True})
+    assert await api.async_get_meter_power("SN1") is None

@@ -25,12 +25,13 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
 from .clock import charger_offset, dst_period, time_zone
-from .const import ACTIVE_STATES, CONNECTOR_STATUS, SESSION_STATES
+from .const import ACTIVE_STATES, CONNECTOR_STATUS, SAMPLING_DEVICES, SESSION_STATES
 from .coordinator import GrowattThorConfigEntry, ThorCharger
 from .entity import ThorEntity, to_float
 from .load_balancing import schedule_attributes, turned_on
@@ -43,8 +44,6 @@ from .schedule import (
 )
 from .tariff import tariff_attributes
 
-# G_ExternalSamplingCurWring -> how the charger measures the grid.
-SAMPLING_DEVICES = {"0": "ct2000", "1": "meter", "2": "ct3000"}
 # Session limit type -> connector field measured against it.
 LIMIT_PROGRESS = {"cost": "cost", "energy": "energy", "duration": "ctime"}
 NETWORK_CONNECTIONS = ["wifi", "cable"]  # G_NetType
@@ -206,6 +205,8 @@ class ThorSensorDescription(SensorEntityDescription):
     currency_unit: str | None = None
     # When set, the sensor is available only while this returns True.
     available_fn: Callable[[ThorCharger], bool] | None = None
+    # When set, the sensor is created only for chargers where this returns True.
+    supported_fn: Callable[[ThorCharger], bool] | None = None
 
 
 SENSORS: tuple[ThorSensorDescription, ...] = (
@@ -222,6 +223,17 @@ SENSORS: tuple[ThorSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT,
         value_fn=_power,
+    ),
+    # Grid power measured by the charger's CT or meter (/ocpp/meterInfo), W.
+    ThorSensorDescription(
+        key="grid_power",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda c: c.meter_power,
+        available_fn=lambda c: c.has_meter,
+        supported_fn=lambda c: c.has_meter,
     ),
     ThorSensorDescription(
         key="current",
@@ -412,8 +424,9 @@ async def async_setup_entry(
         [
             *(
                 ThorSensor(coordinator, sn, description)
-                for sn in coordinator.data
+                for sn, charger in coordinator.data.items()
                 for description in SENSORS
+                if description.supported_fn is None or description.supported_fn(charger)
             ),
             *(ThorTodayEnergySensor(coordinator, sn) for sn in coordinator.data),
         ]
@@ -524,6 +537,17 @@ class ThorTodayEnergySensor(ThorEntity, SensorEntity, RestoreEntity):
         await super().async_added_to_hass()
         self._data = TodayEnergyData.restore(await self.async_get_last_extra_data())
         self._count()
+        self.async_on_remove(
+            async_track_time_change(
+                self.hass, self._handle_midnight, hour=0, minute=0, second=0
+            )
+        )
+
+    @callback
+    def _handle_midnight(self, _now: datetime) -> None:
+        """Start a new day at local midnight without waiting for the next poll."""
+        self._count()
+        self.async_write_ha_state()
 
     @callback
     def _handle_coordinator_update(self) -> None:

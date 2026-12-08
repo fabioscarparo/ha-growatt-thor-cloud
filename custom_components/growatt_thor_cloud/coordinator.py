@@ -10,7 +10,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -32,6 +32,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     RESERVATION_STATES,
+    SAMPLING_DEVICES,
     SESSION_STATES,
     STALE_DATA_GRACE,
 )
@@ -49,6 +50,8 @@ CONFIRM_DELAY = timedelta(seconds=90)
 CLOCK_RETRY = timedelta(days=1)
 # Firmware availability changes rarely: check at most a few times a day.
 FIRMWARE_REFRESH_INTERVAL = timedelta(hours=6)
+# Poll the reservation list on every update while a scheduled start is within this window.
+RESERVATION_DUE_WINDOW = timedelta(minutes=5)
 
 type GrowattThorConfigEntry = ConfigEntry[GrowattThorCoordinator]
 
@@ -62,6 +65,34 @@ def supports(config: dict[str, Any], feature: str) -> bool:
     """A feature flag of the settings (isSupport...); a missing flag means supported."""
     value = config.get(feature)
     return value is None or str(value).lower() in ("true", "1")
+
+
+def _reservation_due(reservations: list[dict[str, Any]], now: datetime) -> bool:
+    """True when any listed reservation is due soon or already past its start."""
+    for reservation in reservations:
+        if str(reservation.get("loopType")) == "0":
+            raw_time = str(reservation.get("loopValue", "")).strip()
+            try:
+                hours, minutes = raw_time.split(":")[:2]
+                target = now.replace(
+                    hour=int(hours), minute=int(minutes), second=0, microsecond=0
+                )
+            except ValueError:
+                return True
+            if (
+                min(abs(now - (target + timedelta(days=day))) for day in (-1, 0, 1))
+                <= RESERVATION_DUE_WINDOW
+            ):
+                return True
+        else:
+            raw = str(reservation.get("expiryDate", ""))[:16]
+            try:
+                start = datetime.strptime(raw, "%Y-%m-%dT%H:%M").replace(tzinfo=now.tzinfo)
+            except ValueError:
+                return True
+            if start <= now + RESERVATION_DUE_WINDOW:
+                return True
+    return False
 
 
 @dataclass
@@ -82,6 +113,8 @@ class ThorCharger:
     load_balancing: dict[str, Any] = field(default_factory=dict)
     # Firmware check (/ocpp/tcharg/tfirmware/ f_charger_version): nowVersion, newVersion, needUpdate.
     firmware: dict[str, Any] = field(default_factory=dict)
+    # Power measured by the CT or meter (/ocpp/meterInfo), W; None when unavailable.
+    meter_power: float | None = None
 
     @property
     def price_conf(self) -> list[dict[str, Any]]:
@@ -110,6 +143,11 @@ class ThorCharger:
     def in_session(self) -> bool:
         """A session is open or closing (see SESSION_STATES)."""
         return self.connector.get("status") in SESSION_STATES
+
+    @property
+    def has_meter(self) -> bool:
+        """Whether a CT or meter is configured on the charger."""
+        return str(self.config.get("G_ExternalSamplingCurWring")) in SAMPLING_DEVICES
 
     def supports(self, feature: str) -> bool:
         """A feature flag of the settings (isSupport...); a missing flag means supported."""
@@ -155,6 +193,8 @@ class ChargePlan:
     # user staged their own values since (see schedule._sync_start).
     start_followed: str | None = None
     start_staged: bool = False
+    # True while aligned with the current coordinator snapshot (see schedule.effective_plan).
+    synced: bool = False
 
 
 class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
@@ -197,6 +237,8 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         self.clock_sync: set[str] = set()
         # Last automatic alignment per charger: the values sent and when.
         self._clock_sent: dict[str, tuple[tuple[str, str], datetime]] = {}
+        # Chargers whose last /ocpp/meterInfo call failed; retried with the settings.
+        self._meter_failed: set[str] = set()
 
     @property
     def base_interval(self) -> timedelta:
@@ -206,6 +248,11 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
     def plan(self, sn: str) -> ChargePlan:
         """Staged schedule and Boost values for a charger."""
         return self.plans.setdefault(sn, ChargePlan())
+
+    def invalidate_plan(self, sn: str) -> None:
+        """Re-align a charger's plan with its snapshot on the next read."""
+        if plan := self.plans.get(sn):
+            plan.synced = False
 
     async def async_refresh_after_write(self) -> None:
         """Refresh soon to show a change, and read the settings once it is confirmed.
@@ -243,9 +290,28 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         self._failures = 0
         self.update_interval = self._base_interval
         self._last_success = dt_util.utcnow()
+        for plan in self.plans.values():
+            plan.synced = False
+        self._sync_devices(chargers)
         self._check_clocks(chargers)
         self._keep_clocks_aligned(chargers)
         return chargers
+
+    def _sync_devices(self, chargers: dict[str, ThorCharger]) -> None:
+        """Keep the device registry in step when a charger is renamed or updated."""
+        registry = dr.async_get(self.hass)
+        for sn, charger in chargers.items():
+            device = registry.async_get_device(identifiers={(DOMAIN, sn)})
+            if device is None:
+                continue
+            config = charger.config
+            name = charger.summary.get("name") or sn
+            model = config.get("deviceModel") or config.get("model") or None
+            sw_version = config.get("version") or None
+            if (device.name, device.model, device.sw_version) != (name, model, sw_version):
+                registry.async_update_device(
+                    device.id, name=name, model=model, sw_version=sw_version
+                )
 
     def clock_target(self) -> tuple[str, str]:
         """The sysTimeZone and G_DaylightSavingTime that match Home Assistant's clock."""
@@ -364,8 +430,15 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
             except GrowattThorApiError as err:
                 # Only needed to set the time zone: try again with the next settings.
                 _LOGGER.debug("Time zone list not available: %s", err)
+        # The charger list holds mostly static metadata: read it with the settings,
+        # and reuse the known chargers on the fast polls in between.
+        if refresh_config or not self.data:
+            summaries = await self.api.async_get_chargers()
+        else:
+            summaries = [charger.summary for charger in self.data.values()]
+        local_now = dt_util.now()
         chargers: dict[str, ThorCharger] = {}
-        for summary in await self.api.async_get_chargers():
+        for summary in summaries:
             sn = summary.get("chargeId")
             if not sn:
                 continue  # Malformed entry: nothing to address it by.
@@ -375,15 +448,25 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
             else:
                 config = previous.config
             connector = await self.api.async_get_connector(sn, CONNECTOR_ID)
+            prev_status = previous.connector.get("status") if previous else None
+            cur_status = connector.get("status")
             reservations = previous.reservations if previous else []
-            # Reservations have their own request: read them while one is pending
-            # or listed (to see it go), and with the settings otherwise.
+            # Reservations have their own request: read them with the settings, right
+            # after a write, when entering or leaving a reserved state (or while reserved
+            # without a list yet), or near a listed start time.
+            reservation_changed = previous is not None and (
+                (cur_status in RESERVATION_STATES) != (prev_status in RESERVATION_STATES)
+            )
+            reservation_due = bool(
+                previous and previous.reservations and _reservation_due(previous.reservations, local_now)
+            )
             if (
                 refresh_config
                 or self._reservations_stale
                 or previous is None
-                or previous.reservations
-                or connector.get("status") in RESERVATION_STATES
+                or reservation_changed
+                or reservation_due
+                or (cur_status in RESERVATION_STATES and not reservations)
             ):
                 try:
                     reservations = await self.api.async_get_reservations(sn, CONNECTOR_ID)
@@ -395,8 +478,6 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
             # The history changes when a session ends: read it with the settings, when
             # charging stops, and again when a closing (Finishing) session leaves SESSION_STATES
             # (some firmwares upload the session record only once the connector returns to Available).
-            prev_status = previous.connector.get("status") if previous else None
-            cur_status = connector.get("status")
             ended = previous is not None and (
                 (prev_status in ACTIVE_STATES and cur_status not in ACTIVE_STATES)
                 or (prev_status in SESSION_STATES and cur_status not in SESSION_STATES)
@@ -425,6 +506,22 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
                 except GrowattThorApiError as err:
                     # Secondary data: keep the last check instead of failing the update.
                     _LOGGER.debug("Firmware version check not available for %s: %s", sn, err)
+            meter_power: float | None = None
+            # Grid power is only available on chargers with a CT or meter. If /ocpp/meterInfo
+            # fails, back off until the next settings refresh instead of retrying every minute.
+            if str(config.get("G_ExternalSamplingCurWring")) not in SAMPLING_DEVICES:
+                self._meter_failed.discard(sn)
+            elif refresh_config or previous is None or sn not in self._meter_failed:
+                try:
+                    meter_power = await self.api.async_get_meter_power(sn)
+                except GrowattThorApiError as err:
+                    self._meter_failed.add(sn)
+                    _LOGGER.debug("Meter power not available for %s: %s", sn, err)
+                else:
+                    if meter_power is None:
+                        self._meter_failed.add(sn)
+                    else:
+                        self._meter_failed.discard(sn)
             chargers[sn] = ThorCharger(
                 sn=sn,
                 summary=summary,
@@ -436,7 +533,9 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
                 sessions=sessions,
                 load_balancing=load_balancing,
                 firmware=firmware,
+                meter_power=meter_power,
             )
+        self._meter_failed &= chargers.keys()
         if refresh_config:
             self._config_fetched_at = now
         if refresh_firmware:

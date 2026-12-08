@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
+from unittest.mock import patch
 
 import pytest
 
@@ -12,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import mock_restore_cache_with_extra_data
 
+from custom_components.growatt_thor_cloud import schedule
 from custom_components.growatt_thor_cloud.const import DOMAIN
 from custom_components.growatt_thor_cloud.coordinator import ChargePlan, ThorCharger
 from custom_components.growatt_thor_cloud.schedule import (
@@ -229,9 +231,10 @@ async def test_start_fields_follow_a_single_start(hass: HomeAssistant, mock_api,
 
 
 async def test_staged_start_kept_until_another_reservation(
-    hass: HomeAssistant, mock_api
+    hass: HomeAssistant, mock_api, freezer
 ) -> None:
     """Start values staged in HA stay; a new scheduled start is followed again."""
+    freezer.move_to("2026-09-29 12:00:00+02:00")
     set_connector(mock_api, reservations=[RESERVATION])
     entry = await setup_integration(hass)
     coordinator = entry.runtime_data
@@ -241,6 +244,7 @@ async def test_staged_start_kept_until_another_reservation(
     assert state(hass, "time", "start_time").state == "21:15:00"
 
     set_connector(mock_api, reservations=[{**RESERVATION, "reservationId": 9, "loopValue": "05:45"}])
+    freezer.tick(timedelta(minutes=5))
     await coordinator.async_refresh()
     assert state(hass, "time", "start_time").state == "05:45:00"
 
@@ -490,8 +494,12 @@ async def test_reservation_limit_value(hass: HomeAssistant, mock_api) -> None:
     mock_api.async_cancel_reservation.assert_awaited_once_with(SN, reservation)
 
 
-async def test_reservations_read_only_when_needed(hass: HomeAssistant, mock_api) -> None:
-    """The reservation list is read with the settings, and every poll only while pending."""
+async def test_reservations_read_only_when_needed(
+    hass: HomeAssistant, mock_api, freezer
+) -> None:
+    """The reservation list skips idle polls for far-off daily schedules, and polls when due or changing."""
+    await hass.config.async_set_time_zone("Europe/Rome")
+    freezer.move_to("2026-09-29 12:00:00+02:00")
     entry = await setup_integration(hass)
     coordinator = entry.runtime_data
     assert mock_api.async_get_reservations.await_count == 1
@@ -499,9 +507,37 @@ async def test_reservations_read_only_when_needed(hass: HomeAssistant, mock_api)
     await coordinator.async_refresh()  # Available, nothing listed: not read again.
     assert mock_api.async_get_reservations.await_count == 1
 
+    # Entering a reserved state reads the list right away.
     set_connector(mock_api, status="Accepted", reservations=[RESERVATION])
     await coordinator.async_refresh()
     assert mock_api.async_get_reservations.await_count == 2
+
+    # Steady Accepted state 11 hours before the 23:00 daily start: not polled every minute.
+    await coordinator.async_refresh()
+    assert mock_api.async_get_reservations.await_count == 2
+
+    # Leaving Accepted (e.g. cancelled externally) reads the list right away.
+    set_connector(mock_api, status="Available", reservations=[])
+    await coordinator.async_refresh()
+    assert mock_api.async_get_reservations.await_count == 3
+
+    # Within 5 minutes of the scheduled start (including across midnight): polled on every refresh.
+    midnight_res = {**RESERVATION, "loopValue": "00:02"}
+    set_connector(mock_api, status="Accepted", reservations=[midnight_res])
+    freezer.move_to("2026-09-29 23:59:00+02:00")
+    await coordinator.async_refresh()  # refresh_config also triggers after 12h jump.
+    count = mock_api.async_get_reservations.await_count
+    await coordinator.async_refresh()
+    assert mock_api.async_get_reservations.await_count == count + 1
+
+
+async def test_plan_synced_once_per_update(hass: HomeAssistant, mock_api) -> None:
+    """Reading all plan entities syncs the charger snapshot once per coordinator update."""
+    entry = await setup_integration(hass)
+    coordinator = entry.runtime_data
+    with patch.object(schedule, "_sync_start", wraps=schedule._sync_start) as spy:
+        await coordinator.async_refresh()
+        assert spy.call_count == 1
 
 
 # --- Off-peak rules ---------------------------------------------------------

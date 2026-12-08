@@ -34,7 +34,14 @@ LOGIN_COOLDOWN = 300  # s
 
 # Config fields that hold credentials; never keep them in memory or state.
 SECRET_KEYS = frozenset(
-    {"G_WifiPassword", "G_CardPin", "G_Authentication", "G_4GPassword", "G_4GUserName"}
+    {
+        "G_WifiPassword",
+        "G_CardPin",
+        "G_Authentication",
+        "G_4GPassword",
+        "G_4GUserName",
+        "password",
+    }
 )
 # Masked in the debug log: credentials, the session token and the Wi-Fi name.
 LOG_MASKED = SECRET_KEYS | {"token", "G_WifiSSID"}
@@ -157,6 +164,17 @@ class GrowattThorApi:
         if isinstance(data, list):
             return data[0] if data and isinstance(data[0], dict) else {}
         return data if isinstance(data, dict) else {}
+
+    async def async_get_meter_power(self, sn: str) -> float | None:
+        """Power measured by the charger's CT or meter, in W (None when not reported)."""
+        payload = {"cmd": "meterInfo", "chargeId": sn}
+        data = (await self._call("/ocpp/meterInfo", payload)).get("data")
+        if isinstance(data, bool):
+            return None
+        try:
+            return float(data)
+        except (TypeError, ValueError):
+            return None
 
     # --- Write ------------------------------------------------------------
 

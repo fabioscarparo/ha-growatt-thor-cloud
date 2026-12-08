@@ -36,7 +36,7 @@ Field meanings were checked against a real THOR 07AS-P-V1 (firmware
 | `/ocpp/api/configInfo` | `sn, userId, lan` | Charger settings, network info, firmware `version`, `deviceModel` |
 | `/ocpp/chargeMode` | `cmd:"select", chargeId, connectorId (int), userId` | Current charge mode |
 | `/ocpp/api/chargeRecord` | `sn, page, psize, userId, lan` | Sessions, newest first (see below) |
-| `/ocpp/meterInfo` | `cmd:"meterInfo", chargeId, lan` | `data` = power measured by the CT or meter, W |
+| `/ocpp/meterInfo` | `cmd:"meterInfo", chargeId, lan` | `data` = power measured by the CT or meter, W (non-zero `code` when none is available) |
 | `/ocpp/api/timeZoneList2` | `{}` | Time zones for `sysTimeZone` |
 | `/ocpp/tcharg/tfirmware/` | `cmd:"f_charger_version", chargeId, lan` | `data[0]`: `nowVersion`, `newVersion`, `needUpdate` (text, `"false"` while nothing newer is offered; read as yes for `"true"` or `1`) |
 | `/ocpp/api/` | `cmd` + fields | Misc commands by `cmd`, below |
@@ -77,7 +77,7 @@ Field meanings:
   `ReserveNow` (a reservation is pending, same as `Reserved`) and `None` (still loading).
   Other values are unknown; the integration's Online sensor treats them as offline.
 - `configInfo` also contains secrets (`G_WifiPassword`, `G_CardPin`, `G_Authentication`,
-  `G_4GPassword`, `G_4GUserName`): the integration drops them on read.
+  `G_4GPassword`, `G_4GUserName`, `password`): the integration drops them on read.
 - `list` entries: `type` 1 = charger shared with the account by its owner (its settings and
   charge mode cannot be changed, starting and stopping can), 0 = own charger.
 - Feature flags in `configInfo`: `isSupportPL` (PV Linkage), `isSupportLoadBalancing`,

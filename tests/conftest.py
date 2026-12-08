@@ -130,6 +130,7 @@ def mock_api():
     api.async_get_sessions.side_effect = lambda sn, count: []
     api.async_get_load_balancing.side_effect = lambda sn: copy.deepcopy(LOAD_BALANCING)
     api.async_get_firmware.side_effect = lambda sn: {}
+    api.async_get_meter_power.side_effect = lambda sn: 1250.0
     api.async_get_time_zones.side_effect = lambda: list(TIME_ZONES)
     with (
         patch("custom_components.growatt_thor_cloud.GrowattThorApi", return_value=api),

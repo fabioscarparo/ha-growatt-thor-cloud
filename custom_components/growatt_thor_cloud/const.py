@@ -57,3 +57,6 @@ UNLOCK_STATES = ("Available", "Preparing", "SuspendedEV", "Finishing", *RESERVAT
 LIMIT_COST = "G_SetAmount"
 LIMIT_ENERGY = "G_SetEnergy"
 LIMIT_DURATION = "G_SetTime"
+
+# G_ExternalSamplingCurWring -> how the charger measures the grid.
+SAMPLING_DEVICES = {"0": "ct2000", "1": "meter", "2": "ct3000"}

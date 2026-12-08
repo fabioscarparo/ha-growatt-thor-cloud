@@ -136,6 +136,9 @@
       "power": {
         "name": "Power"
       },
+      "grid_power": {
+        "name": "Grid power"
+      },
       "current": {
         "name": "Current"
       },
