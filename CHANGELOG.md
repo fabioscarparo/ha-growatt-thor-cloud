@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.0
+### New
+- *Grid power* (sensor, W): power measured at the grid connection by the charger's CT or meter,
+  on chargers that have one. If Growatt does not report it, the integration retries every 5
+  minutes instead of on every poll.
+
+### Changed
+- Fewer requests to Growatt's cloud: the charger list is read every 5 minutes with the settings,
+  and scheduled starts are polled every minute only when entering or leaving a reserved state,
+  around a scheduled start time, or right after a change.
+- *Energy charged today* resets right at local midnight instead of waiting for the next poll.
+- Renaming a charger or updating its firmware updates the device in Home Assistant without
+  reloading the integration.
+- The staged schedule and Boost values align once per update instead of once per entity, and any
+  `password` field returned by `configInfo` is dropped with the other credentials.
+
 ## 0.12.0
 ### New
 - *Firmware* (update entity): the firmware the charger runs and the newest one Growatt offers,
