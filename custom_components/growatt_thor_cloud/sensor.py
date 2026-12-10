@@ -95,12 +95,12 @@ def _tariff(charger: ThorCharger) -> float | None:
 
 
 def _power(charger: ThorCharger) -> float | None:
-    """The API has no power field; derive it from V x I (valid for single-phase units)."""
+    """The API has no power field: phases x V x I, with V and I of one phase (phases.py)."""
     current = to_float(charger.connector.get("current"))
     voltage = to_float(charger.connector.get("voltage"))
     if current is None or voltage is None:
         return None
-    return round(current * voltage, 1)
+    return round(charger.phases * current * voltage, 1)
 
 
 def _session_limit(charger: ThorCharger) -> str:
@@ -223,6 +223,7 @@ SENSORS: tuple[ThorSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT,
         value_fn=_power,
+        attrs_fn=lambda c: {"phases": c.phases},
     ),
     # Grid power measured by the charger's CT or meter (/ocpp/meterInfo), W.
     ThorSensorDescription(

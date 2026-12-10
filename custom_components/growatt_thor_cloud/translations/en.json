@@ -134,7 +134,12 @@
         }
       },
       "power": {
-        "name": "Power"
+        "name": "Power",
+        "state_attributes": {
+          "phases": {
+            "name": "Phases"
+          }
+        }
       },
       "grid_power": {
         "name": "Grid power"

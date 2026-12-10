@@ -35,6 +35,7 @@ from .load_balancing import (
     async_set_all_day_limit,
     in_use as load_balancing_in_use,
 )
+from .phases import rated_phases
 from .schedule import (
     LIVE_BOOST,
     LIVE_IMPORT_GRID,
@@ -53,14 +54,13 @@ DEFAULT_MAX_POWER_KW = 22.0
 def max_current(charger: ThorCharger) -> int:
     """Highest current the charger's rating allows: 16 or 32 A per phase.
 
-    Ratings above 7.4 kW are three-phase: 3.6 and 11 kW chargers stop at 16 A,
-    7.4 and 22 kW ones at 32 A. Unknown ratings keep 32 A.
+    Ratings above 7.4 kW are three-phase (phases.rated_phases): 3.6 and 11 kW
+    chargers stop at 16 A, 7.4 and 22 kW ones at 32 A. Unknown ratings keep 32 A.
     """
     rated = charger.rated_power_kw
     if not rated:
         return 32
-    phases = 3 if rated > 7.4 else 1
-    return 16 if rated * 1000 / (230 * phases) <= 16.5 else 32
+    return 16 if rated * 1000 / (230 * rated_phases(rated)) <= 16.5 else 32
 
 
 @dataclass(frozen=True, kw_only=True)

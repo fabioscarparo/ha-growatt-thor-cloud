@@ -68,8 +68,11 @@ session is over. The record of a session may appear only once the connector is b
 Field meanings:
 - `charge/info` `data`: `current` A, `voltage` V, `energy` kWh (session), `ctime` minutes,
   `cost` currency, `rate` = price applied to the running session (0 when idle, not power).
-  No power field, so power = V x I. Also `status`, `transactionId` (0 = none), `errorCode`,
-  `vendorErrorCode`, `elockstate` (`locked`/`unlocked`), and the running session limit
+  No power field. On three-phase chargers `voltage` and `current` are those of one phase (a THOR
+  11AS charging a three-phase car reported 225 V and 15.87 A while drawing about 10.7 kW), so
+  power = phases x V x I; the integration measures the phases from the session energy
+  (phases.py). Also `status`, `transactionId` (0 = none), `errorCode`, `vendorErrorCode`,
+  `elockstate` (`locked`/`unlocked`), and the running session limit
   `cKey` / `cValue`. The `online` flag is not used: its meaning is unverified. The response may
   also carry `ReserveNow` and `LastAction` next to `data`; they are not used either.
 - `status`: the OCPP values `Available`, `Preparing`, `Charging`, `SuspendedEV`,

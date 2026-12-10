@@ -40,6 +40,7 @@ from .const import (
     SESSION_STATES,
     STALE_DATA_GRACE,
 )
+from .phases import PhaseTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,6 +122,8 @@ class ThorCharger:
     firmware: dict[str, Any] = field(default_factory=dict)
     # Power measured by the CT or meter (/ocpp/meterInfo), W; None when unavailable.
     meter_power: float | None = None
+    # Phases the session draws on, for the power (phases.py): measured, else guessed.
+    phases: int = 1
 
     @property
     def price_conf(self) -> list[dict[str, Any]]:
@@ -244,6 +247,8 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         # Consecutive /ocpp/meterInfo failures per charger, and chargers where it has worked.
         self._meter_failures: dict[str, int] = {}
         self._meter_seen: set[str] = set()
+        # Phases of each charger's sessions, measured from the session energy.
+        self._phases: dict[str, PhaseTracker] = {}
 
     @property
     def base_interval(self) -> timedelta:
@@ -455,6 +460,8 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
             else:
                 config = previous.config
             connector = await self.api.async_get_connector(sn, CONNECTOR_ID)
+            tracker = self._phases.setdefault(sn, PhaseTracker())
+            tracker.update(connector, dt_util.utcnow())
             prev_status = previous.connector.get("status") if previous else None
             cur_status = connector.get("status")
             reservations = previous.reservations if previous else []
@@ -540,7 +547,7 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
                         self._meter_failures[sn] = failures
                         if failures < METER_FAILURE_THRESHOLD and previous is not None:
                             meter_power = previous.meter_power
-            chargers[sn] = ThorCharger(
+            charger = ThorCharger(
                 sn=sn,
                 summary=summary,
                 config=config,
@@ -553,6 +560,8 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
                 firmware=firmware,
                 meter_power=meter_power,
             )
+            charger.phases = tracker.phases(charger.rated_power_kw)
+            chargers[sn] = charger
         self._meter_failures = {k: v for k, v in self._meter_failures.items() if k in chargers}
         self._meter_seen &= chargers.keys()
         if refresh_config:

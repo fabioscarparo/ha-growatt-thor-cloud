@@ -90,7 +90,7 @@ chargers*) are refused with a message, and the entities keep showing their value
 | Last charge | timestamp | end of the last session |
 | Last charge - Cost, Duration, Energy, Start | sensor | the last session, still shown once the session sensors reset |
 | Load balancing limit | sensor, kW | household limit that load balancing applies, while it is on; its time slots (days, from, to, kW) in the `slots` attribute |
-| Power | sensor, W | computed as voltage x current (single-phase) |
+| Power | sensor, W | voltage x current x phases (`phases` attribute): Growatt reports the voltage and current of one phase, so the phases are measured from the session energy after a few minutes of charging; until then they are the last session's, else 3 on chargers rated above 7.4 kW |
 | Session - Cost, Duration, Energy | sensor | reset at each session |
 | Session - Limit | enum | limit of the current session; value in the `value` attribute |
 | Session - Progress | sensor, % | how much of the session's limit, or of the smart Boost energy, is reached; unknown without one |

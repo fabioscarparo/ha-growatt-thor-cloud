@@ -134,7 +134,12 @@
         }
       },
       "power": {
-        "name": "Potenza"
+        "name": "Potenza",
+        "state_attributes": {
+          "phases": {
+            "name": "Fasi"
+          }
+        }
       },
       "grid_power": {
         "name": "Potenza di rete"
