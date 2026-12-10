@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.2
+### Fixed
+- *Power* on three-phase chargers showed the power of one phase, a third of the real value:
+  Growatt reports the voltage and current of one phase only. The power is now voltage x
+  current x the phases in use, shown in the new `phases` attribute and measured from the
+  session energy after a few minutes of charging, so a single-phase car on a three-phase
+  charger reads right too. Until then the phases are the last session's, else 3 on chargers
+  rated above 7.4 kW.
+
 ## 0.13.1
 ### Changed
 - *Grid power* keeps its last reading across 1-2 brief `/ocpp/meterInfo` errors instead of
