@@ -354,6 +354,10 @@
     }
   },
   "issues": {
+    "pv_linkage_without_ct": {
+      "title": "{name}: PV Linkage without a CT or meter",
+      "description": "The charger is in PV Linkage, which charges from the surplus measured by a CT or meter connected to the charger, but it reports none: it will not charge. Choose Fast or Off-peak in Charge mode."
+    },
     "time_zone_mismatch": {
       "title": "{name}: the charger's clock is off",
       "fix_flow": {

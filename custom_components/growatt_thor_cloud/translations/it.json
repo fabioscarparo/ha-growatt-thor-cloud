@@ -354,6 +354,10 @@
     }
   },
   "issues": {
+    "pv_linkage_without_ct": {
+      "title": "{name}: PV Linkage senza CT o contatore",
+      "description": "La wallbox è in PV Linkage, che carica con l'eccedenza misurata da un CT o da un contatore collegato alla wallbox, ma non ne risulta nessuno: così non carica. Scegli Fast oppure Off-peak in Modalità di ricarica."
+    },
     "time_zone_mismatch": {
       "title": "{name}: orologio della wallbox sfasato",
       "fix_flow": {

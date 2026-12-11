@@ -79,6 +79,7 @@ CONNECTOR = {
     "rate": 0,  # Session rate: 0 in real responses even with a tariff set.
     "transactionId": 0,
     "online": 0,
+    "ct": True,  # A CT clamp is connected (false without one).
     "elockstate": "unlocked",
     "errorCode": "NoError",
     "vendorErrorCode": "",

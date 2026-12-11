@@ -60,3 +60,10 @@ LIMIT_DURATION = "G_SetTime"
 
 # G_ExternalSamplingCurWring -> how the charger measures the grid.
 SAMPLING_DEVICES = {"0": "ct2000", "1": "meter", "2": "ct3000"}
+# The meter value: unlike "0" (CT 2000:1), it is not the default.
+SAMPLING_METER = "1"
+
+# Charge modes (chargeMode "mode"); the rules on them live in charge_mode.py.
+MODE_FAST = "fast"
+MODE_OFF_PEAK = "offPeak"
+MODE_PV_LINKAGE = "pvLinkage"

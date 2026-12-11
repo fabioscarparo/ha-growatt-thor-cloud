@@ -67,14 +67,18 @@ session is over. The record of a session may appear only once the connector is b
 
 Field meanings:
 - `charge/info` `data`: `current` A, `voltage` V, `energy` kWh (session), `ctime` minutes,
-  `cost` currency, `rate` = price applied to the running session (0 when idle, not power).
-  No power field. On three-phase chargers `voltage` and `current` are those of one phase (a THOR
+  `cost` currency, `rate` = price applied to the running session (0 when idle, not power). No
+  power field. On three-phase chargers `voltage` and `current` are those of one phase (a THOR
   11AS charging a three-phase car reported 225 V and 15.87 A while drawing about 10.7 kW), so
   power = phases x V x I; the integration measures the phases from the session energy
   (phases.py). Also `status`, `transactionId` (0 = none), `errorCode`, `vendorErrorCode`,
-  `elockstate` (`locked`/`unlocked`), and the running session limit
-  `cKey` / `cValue`. The `online` flag is not used: its meaning is unverified. The response may
-  also carry `ReserveNow` and `LastAction` next to `data`; they are not used either.
+  `elockstate` (`locked`/`unlocked`), and the running session limit `cKey` / `cValue`. `ct` is
+  true with a CT clamp connected and false without one, while `G_ExternalSamplingCurWring` still
+  reads 0 (its default); not checked with a meter. Also seen, not used: `vendorId`,
+  `order_status` (0), `ctype` (0), `Faulted` (""), `info` ("", or `ChargeWait` while a full car
+  waits). Three-phase chargers (THOR 11AS) report no per-phase values. The `online` flag is not
+  used: its meaning is unverified. The response may also carry `ReserveNow` and `LastAction`
+  next to `data`; they are not used either.
 - `status`: the OCPP values `Available`, `Preparing`, `Charging`, `SuspendedEV`,
   `SuspendedEVSE`, `Finishing`, `Reserved`, `Unavailable`, `Faulted`, plus `Accepted` and
   `ReserveNow` (a reservation is pending, same as `Reserved`) and `None` (still loading).
@@ -141,10 +145,12 @@ Field meanings:
   `"contime=HH:MM&energy=<kWh>"` (energy guaranteed by that time); times are zero-padded.
   With Boost off, `config` is `""`.
 - Grid sampling: `G_ExternalSamplingCurWring` 0 = CT 2000:1, 1 = meter, 2 = CT 3000:1
-  (-1 or missing = not set); `G_PowerMeterType` = meter model (e.g. `Eastron SDM230`).
-- PV Linkage needs a CT or meter. Minimum charging power: 1.4 kW single-phase, 4.1 kW
-  three-phase. `importGrid` 0 = surplus only, charging pauses below the minimum; P kW = grid
-  tops up to P. There is no separate on/off field for grid import.
+  (-1 or missing = not set); `G_PowerMeterType` = meter model (e.g. `Eastron SDM230`). The
+  setting reads 0 also with nothing connected: `ct` of `charge/info` tells whether a CT is.
+- PV Linkage needs a CT or meter: without one the charger stays idle in PV Linkage until the
+  mode is changed. Minimum charging power: 1.4 kW single-phase, 4.1 kW three-phase. `importGrid`
+  0 = surplus only, charging pauses below the minimum; P kW = grid tops up to P. There is no
+  separate on/off field for grid import.
 
 ## Write
 - Start: `POST /ocpp/cmd/` `{"action":"remoteStartTransaction","chargeId","connectorId","userId","lan"}`.

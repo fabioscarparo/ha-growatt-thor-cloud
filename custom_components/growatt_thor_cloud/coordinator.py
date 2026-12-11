@@ -35,8 +35,10 @@ from .const import (
     CONNECTOR_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MODE_PV_LINKAGE,
     RESERVATION_STATES,
     SAMPLING_DEVICES,
+    SAMPLING_METER,
     SESSION_STATES,
     STALE_DATA_GRACE,
 )
@@ -66,6 +68,28 @@ type GrowattThorConfigEntry = ConfigEntry[GrowattThorCoordinator]
 def clock_issue_id(sn: str) -> str:
     """Repairs issue raised while a charger's clock is off."""
     return f"time_zone_{sn}"
+
+
+def pv_linkage_issue_id(sn: str) -> str:
+    """Repairs issue raised while a charger is in PV Linkage without a CT or meter."""
+    return f"pv_linkage_without_ct_{sn}"
+
+
+def grid_sensor_connected(sampling: Any, connector: dict[str, Any]) -> bool:
+    """Whether a CT or meter is connected to the charger, to measure the grid.
+
+    `sampling` is the G_ExternalSamplingCurWring setting, `connector` the
+    /ocpp/charge/info data. The setting alone cannot tell: it reads "0" (CT 2000:1)
+    by default, also with nothing connected. The `ct` field of charge/info can: true
+    with a CT clamp connected, false without. A meter ("1") is not the default, so
+    it counts as connected: `ct` may concern CT clamps only. Chargers whose
+    charge/info has no `ct` field go by the setting alone.
+    """
+    if str(sampling) not in SAMPLING_DEVICES:
+        return False
+    if "ct" not in connector or str(sampling) == SAMPLING_METER:
+        return True
+    return str(connector["ct"]).lower() in ("true", "1")
 
 
 def supports(config: dict[str, Any], feature: str) -> bool:
@@ -155,8 +179,8 @@ class ThorCharger:
 
     @property
     def has_meter(self) -> bool:
-        """Whether a CT or meter is configured on the charger."""
-        return str(self.config.get("G_ExternalSamplingCurWring")) in SAMPLING_DEVICES
+        """Whether a CT or meter is connected to the charger (see grid_sensor_connected)."""
+        return grid_sensor_connected(self.config.get("G_ExternalSamplingCurWring"), self.connector)
 
     def supports(self, feature: str) -> bool:
         """A feature flag of the settings (isSupport...); a missing flag means supported."""
@@ -297,6 +321,7 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         self._last_success = dt_util.utcnow()
         self._sync_devices(chargers)
         self._check_clocks(chargers)
+        self._check_pv_linkage(chargers)
         self._keep_clocks_aligned(chargers)
         return chargers
 
@@ -422,6 +447,32 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
                 },
             )
 
+    def _check_pv_linkage(self, chargers: dict[str, ThorCharger]) -> None:
+        """Warn in Repairs while a charger is in PV Linkage without a CT or meter.
+
+        PV Linkage charges from the surplus a CT or meter measures: without one the
+        charger does not charge, and Charge mode no longer offers it. The mode can
+        still have been set elsewhere, or before the CT was removed.
+        """
+        for sn, charger in chargers.items():
+            issue_id = pv_linkage_issue_id(sn)
+            if (
+                charger.charge_mode.get("mode") != MODE_PV_LINKAGE
+                or charger.has_meter
+                or charger.shared  # Only the owner can change its mode.
+            ):
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+                continue
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="pv_linkage_without_ct",
+                translation_placeholders={"name": charger.summary.get("name") or sn},
+            )
+
     async def _async_fetch(self) -> dict[str, ThorCharger]:
         # Sequential on purpose, to keep the load on Growatt's cloud low.
         now = dt_util.utcnow()
@@ -525,7 +576,7 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
             # enabled. Transient failures keep the last value; after METER_FAILURE_THRESHOLD
             # failures in a row, back off to 5 min (or 6 h if it has never answered).
             if (
-                str(config.get("G_ExternalSamplingCurWring")) not in SAMPLING_DEVICES
+                not grid_sensor_connected(config.get("G_ExternalSamplingCurWring"), connector)
                 or self._meter_sensor_disabled(sn)
             ):
                 self._meter_failures.pop(sn, None)

@@ -86,7 +86,7 @@ chargers*) are refused with a message, and the entities keep showing their value
 | Current, Voltage | sensor | |
 | Energy charged today | sensor, kWh | energy charged since midnight: the sessions that ended today plus the one in progress; for a session open at midnight, only the part charged after it |
 | Fast - Next scheduled start | timestamp | `every_day`, `limit`, `limit_value` attributes |
-| Grid power | sensor, W | chargers with a CT or meter only: power at the grid connection (positive = importing from the grid, negative = exporting) |
+| Grid power | sensor, W | chargers with a CT or meter connected only: power at the grid connection (positive = importing from the grid, negative = exporting) |
 | Last charge | timestamp | end of the last session |
 | Last charge - Cost, Duration, Energy, Start | sensor | the last session, still shown once the session sensors reset |
 | Load balancing limit | sensor, kW | household limit that load balancing applies, while it is on; its time slots (days, from, to, kW) in the `slots` attribute |
@@ -129,7 +129,7 @@ chargers*) are refused with a message, and the entities keep showing their value
 |---|---|---|
 | Error code, Vendor error code | sensor | |
 | Firmware | update | the firmware the charger runs and the newest one Growatt offers, checked every few hours; read-only, without *Install* |
-| Grid sampling device, Meter type | sensor | CT or meter used by PV Linkage and load balancing; the meter's bus address in the `address` attribute |
+| Grid sampling device, Meter type | sensor | CT or meter set on the charger for PV Linkage and load balancing (CT 2000:1 is the default, also with nothing connected); the meter's bus address in the `address` attribute |
 | IP address | sensor, disabled by default | |
 | Network connection, Network mode | sensor | Wi-Fi or cable; DHCP or static address |
 | Online | binary sensor | off when the status is Unavailable or not a known status |
@@ -153,7 +153,9 @@ chargers*) are refused with a message, and the entities keep showing their value
 
 *Charge mode* offers the modes the charger supports. Switching mode from Home Assistant turns
 Boost off, and PV Linkage then starts without grid import (turn on *PV Linkage - Grid import*
-afterwards). PV Linkage needs a grid sampling device (CT or meter) set on the charger.
+afterwards). PV Linkage needs a CT or meter connected to the charger: without one the charger
+does not charge, so *Charge mode* does not offer it, and a charger left in PV Linkage is
+flagged in *Settings > Repairs*.
 After switching to PV Linkage or Off-peak, plug the cable in again if charging does not start
 by itself.
 

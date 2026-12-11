@@ -13,7 +13,12 @@ from homeassistant.helpers.typing import ConfigType
 from .api import GrowattThorApi
 from .card import async_register_card
 from .const import CONF_PASSWORD_HASH, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN
-from .coordinator import GrowattThorConfigEntry, GrowattThorCoordinator, clock_issue_id
+from .coordinator import (
+    GrowattThorConfigEntry,
+    GrowattThorCoordinator,
+    clock_issue_id,
+    pv_linkage_issue_id,
+)
 from .services import async_setup_services
 
 PLATFORMS = [
@@ -56,11 +61,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrowattThorConfigEntry) 
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GrowattThorConfigEntry) -> bool:
-    """Unload all platforms and withdraw this entry's clock warnings."""
+    """Unload all platforms and withdraw this entry's Repairs warnings."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         for sn in entry.runtime_data.data or {}:
             ir.async_delete_issue(hass, DOMAIN, clock_issue_id(sn))
+            ir.async_delete_issue(hass, DOMAIN, pv_linkage_issue_id(sn))
     return unloaded
 
 
