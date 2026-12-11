@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0
+### New
+- A warning in *Settings > Repairs* while a charger without a CT or meter is in PV Linkage, in
+  which it does not charge: choose Fast or Off-peak.
+
+### Changed
+- A CT counts as connected only when the charger reports one (`ct` in `/ocpp/charge/info`):
+  the grid sampling setting reads CT 2000:1 by default, also with nothing connected. Without a
+  CT or meter, *Grid power* is neither created nor read (the entity left from 0.13 shows as no
+  longer provided and can be deleted), and *Charge mode* no longer offers PV Linkage.
+
 ## 0.13.2
 ### Fixed
 - *Power* on three-phase chargers showed the power of one phase, a third of the real value:
