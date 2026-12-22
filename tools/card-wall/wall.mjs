@@ -2,10 +2,11 @@
 // assets/card/wall-dark.svg.
 //
 // What an image is
-//   A "wall" of nine cards in three columns. Each card is a scenario of cards.html
+//   A "wall" of ten cards in three columns. Each card is a scenario of cards.html
 //   (charging in Fast, PV Linkage and Off-peak, with the home battery, a scheduled start,
-//   a fault...), drawn by the card the integration ships. The three columns end at the
-//   same height: the spare height of a shorter column is spread over its gaps.
+//   a fault...), drawn by the card the integration ships. The cards are the same distance
+//   apart everywhere, and the three columns end together: this takes columns of the same
+//   height, so the script stops when a change of the card makes them differ.
 //
 // How it is built
 //   1. A local web server (127.0.0.1, free port) serves cards.html and the built card.
@@ -45,17 +46,19 @@ const CARD = join(ROOT, "custom_components/growatt_thor_cloud/frontend/thor-wall
 // Where the images go: the folder given on the command line, else the README's assets.
 const OUT = resolve(process.argv[2] ?? join(ROOT, "assets/card"));
 
-// The wall, column by column, top to bottom: keys of SCENARIOS in cards.html. Each column
-// should hold one card with the home battery (the tallest kind), so the columns come out
-// of similar height and their gaps stay even.
+// The wall, column by column, top to bottom: keys of SCENARIOS in cards.html, chosen so
+// that the columns have the same height, gaps included (see MAX_SPARE).
 const COLUMNS = [
-  ["charging_fast_limit", "available", "offpeak_charging"],
-  ["scheduled", "pv_boost", "pv_waiting"],
-  ["pv_grid", "pv_surplus", "faulted"],
+  ["charging_fast_limit", "available", "pv_boost"],
+  ["scheduled", "pv_waiting", "pv_surplus"],
+  ["offpeak_charging", "faulted", "rfid", "offline"],
 ];
 const THEMES = ["light", "dark"];
-// Space between two columns, and between two cards of the tallest column, in pixels.
+// Space between two columns, and between two cards, in pixels.
 const GAP = 24;
+// How much shorter than the tallest a column may be, in pixels: few enough to go unnoticed
+// once spread over its gaps.
+const MAX_SPARE = 4;
 // SVGO settings, for every card and for the walls: coordinates rounded to two decimals,
 // and optimisation passes repeated until the file stops shrinking.
 const SVGO = { multipass: true, floatPrecision: 2 };
@@ -149,18 +152,21 @@ function number(value) {
 
 /**
  * Stacks the cards of one theme into one SVG. Each card becomes a nested <svg> placed at
- * its x and y, so its own coordinates stay as they are. The columns sit side by side, GAP
- * apart; the tallest column has GAP between its cards and the others spread their spare
- * height over their gaps, so all columns end at the bottom of the wall.
+ * its x and y, so its own coordinates stay as they are. Columns and cards are GAP apart;
+ * the few pixels a column may lack (MAX_SPARE) go into its gaps, so all columns end at the
+ * bottom of the wall.
  */
 function composeWall(columns) {
-  const heights = columns.map((column) => column.reduce((sum, card) => sum + card.height, 0));
-  const wallHeight = Math.max(...heights) + GAP * 2;
+  const heights = columns.map((column) => column.reduce((sum, card) => sum + card.height + GAP, -GAP));
+  const wallHeight = Math.max(...heights);
+  if (wallHeight - Math.min(...heights) > MAX_SPARE) {
+    throw new Error(`Columns of different heights (${heights.join(", ")} px): rearrange COLUMNS`);
+  }
   const wallWidth = columns.reduce((sum, column) => sum + column[0].width, 0) + GAP * (columns.length - 1);
   const parts = [];
   let x = 0;
   columns.forEach((column, index) => {
-    const gap = (wallHeight - heights[index]) / (column.length - 1);
+    const gap = GAP + (wallHeight - heights[index]) / (column.length - 1);
     let y = 0;
     for (const card of column) {
       parts.push(
