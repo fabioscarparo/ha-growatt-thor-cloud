@@ -51,6 +51,13 @@ BINARY_SENSORS: tuple[ThorBinarySensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=_online,
     ),
+    # Whether the charger can measure the grid, for PV Linkage and load balancing.
+    ThorBinarySensorDescription(
+        key="grid_sensor",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.has_meter,
+    ),
     ThorBinarySensorDescription(
         key="cable_lock",
         device_class=BinarySensorDeviceClass.LOCK,

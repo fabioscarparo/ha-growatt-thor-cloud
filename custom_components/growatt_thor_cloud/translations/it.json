@@ -34,6 +34,9 @@
       },
       "cable_lock": {
         "name": "Blocco cavo"
+      },
+      "grid_sensor": {
+        "name": "CT o contatore"
       }
     },
     "number": {

@@ -75,6 +75,17 @@ async def test_no_ct_connected(hass: HomeAssistant, mock_api) -> None:
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_ID) is None
 
 
+async def test_ct_sensor(hass: HomeAssistant, mock_api) -> None:
+    """The diagnostic CT or meter sensor follows what the charger reports."""
+    no_ct(mock_api)
+    entry = await setup_integration(hass)
+    assert state(hass, "binary_sensor", "grid_sensor").state == "off"
+    set_connector(mock_api, ct=True)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert state(hass, "binary_sensor", "grid_sensor").state == "on"
+
+
 async def test_ct_connected_later(hass: HomeAssistant, mock_api) -> None:
     """A CT connected while the integration runs adds Grid power, once."""
     no_ct(mock_api)

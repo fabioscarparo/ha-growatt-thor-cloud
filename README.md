@@ -127,6 +127,7 @@ chargers*) are refused with a message, and the entities keep showing their value
 ### Diagnostic
 | Entity | Type | Notes |
 |---|---|---|
+| CT or meter | binary sensor | whether the charger has a CT or meter connected to measure the grid, needed by PV Linkage and load balancing |
 | Error code, Vendor error code | sensor | |
 | Firmware | update | the firmware the charger runs and the newest one Growatt offers, checked every few hours; read-only, without *Install* |
 | Grid sampling device, Meter type | sensor | CT or meter set on the charger for PV Linkage and load balancing (CT 2000:1 is the default, also with nothing connected); the meter's bus address in the `address` attribute |
