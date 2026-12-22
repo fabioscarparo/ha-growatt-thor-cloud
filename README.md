@@ -333,12 +333,14 @@ Growatt's servers may rate limit frequent requests. The integration:
   minute): reading them sooner would bring back the old value;
 - logs in only when the session expires, one login at a time, and waits 5 minutes after a
   failed login before trying again;
-- on errors or rate limiting keeps the last values for 5 minutes and slows polling down
-  (2, 5, then 10 minutes), back to normal as soon as the cloud answers;
+- on errors or rate limiting keeps the last values for 5 minutes (longer with a polling
+  interval above 3 minutes, so that one failed poll is never enough to lose them) and slows
+  polling down (2, 5, then 10 minutes), back to normal as soon as the cloud answers;
 - retries the setup later if the cloud is unreachable at startup.
 
-If Growatt rejects the login, Home Assistant asks for the password again (*Settings > Devices
-& services*) and stops polling until then, so a wrong password never keeps retrying.
+If Growatt rejects the login at startup, or twice in a row later on, Home Assistant asks for the
+password again (*Settings > Devices & services*) and stops polling until then, so a wrong
+password never keeps retrying.
 
 ## Troubleshooting
 - An action that fails or is not allowed shows its reason in a message right away.

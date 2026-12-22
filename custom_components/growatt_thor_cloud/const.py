@@ -21,8 +21,13 @@ MAX_SCAN_INTERVAL = 600  # s
 CONFIG_REFRESH_INTERVAL = timedelta(minutes=5)
 # On consecutive failures, poll at these intervals (s) instead, capped at the last.
 BACKOFF_INTERVALS = (120, 300, 600)
-# Keep showing the last data for this long before entities become unavailable.
+# Keep showing the last data for this long before entities become unavailable. With a
+# long polling interval, for STALE_DATA_POLLS intervals: more than one, so that a single
+# failed poll never makes them unavailable, and less than two.
 STALE_DATA_GRACE = timedelta(minutes=5)
+STALE_DATA_POLLS = 1.5
+# Logins rejected in a row, while the integration runs, before asking for the password.
+MAX_LOGIN_REJECTIONS = 2
 
 # Only single-connector home chargers are supported for now.
 CONNECTOR_ID = 1

@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 
 from .api import GrowattThorError
 from .charge_mode import MODE_PV_LINKAGE
@@ -265,7 +265,8 @@ class ThorClockSyncSwitch(ThorEntity, SwitchEntity, RestoreEntity):
 
     Turning it on sets them right away; while it is on, the coordinator sets them again
     whenever they differ, which renews the daylight saving dates every year. The choice
-    lives in Home Assistant and survives restarts.
+    lives in Home Assistant and survives restarts: it is saved apart from the state, which
+    reads unavailable during a cloud outage.
     """
 
     _attr_entity_category = EntityCategory.CONFIG
@@ -275,8 +276,17 @@ class ThorClockSyncSwitch(ThorEntity, SwitchEntity, RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (last := await self.async_get_last_state()) and last.state == STATE_ON:
+        extra = await self.async_get_last_extra_data()
+        saved = extra.as_dict().get("on") if extra else None
+        if saved is None:  # Saved by a version that kept only the state.
+            last = await self.async_get_last_state()
+            saved = last is not None and last.state == STATE_ON
+        if saved:
             self.coordinator.clock_sync.add(self._sn)
+
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        return RestoredExtraData({"on": self.is_on})
 
     @property
     def is_on(self) -> bool:

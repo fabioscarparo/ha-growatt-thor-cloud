@@ -22,7 +22,7 @@ from .charge_mode import (
 from .clock import time_zone
 from .const import CONNECTOR_ID
 from .coordinator import GrowattThorConfigEntry
-from .entity import ThorEntity, check_owner
+from .entity import PlanStoredData, ThorEntity, check_owner
 from .schedule import (
     LIVE_BOOST,
     async_update_plan,
@@ -203,9 +203,18 @@ class ThorPlanSelect(ThorEntity, SelectEntity, RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last and last.state in self.options:
-            setattr(self.coordinator.plan(self._sn), self.entity_description.plan_field, last.state)
+        # Saved apart from the state, which reads unavailable during a cloud outage.
+        saved = PlanStoredData.restore(await self.async_get_last_extra_data())
+        if saved is None and (last := await self.async_get_last_state()):
+            saved = last.state  # Saved by a version that kept only the state.
+        if saved in self.options:
+            setattr(self.coordinator.plan(self._sn), self.entity_description.plan_field, saved)
+
+    @property
+    def extra_restore_state_data(self) -> PlanStoredData:
+        return PlanStoredData(
+            getattr(self.coordinator.plan(self._sn), self.entity_description.plan_field)
+        )
 
     @property
     def current_option(self) -> str | None:

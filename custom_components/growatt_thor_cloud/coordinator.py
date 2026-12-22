@@ -18,7 +18,7 @@ from homeassistant.helpers import (
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import GrowattThorApi, GrowattThorApiError, GrowattThorAuthError
+from .api import GrowattThorApi, GrowattThorApiError, GrowattThorAuthError, GrowattThorError
 from .clock import (
     ClockError,
     charger_offset,
@@ -35,12 +35,14 @@ from .const import (
     CONNECTOR_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MAX_LOGIN_REJECTIONS,
     MODE_PV_LINKAGE,
     RESERVATION_STATES,
     SAMPLING_DEVICES,
     SAMPLING_METER,
     SESSION_STATES,
     STALE_DATA_GRACE,
+    STALE_DATA_POLLS,
 )
 from .phases import PhaseTracker
 
@@ -255,6 +257,8 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         self.plans: dict[str, ChargePlan] = {}
         self._base_interval = interval
         self._failures = 0
+        # Logins rejected since the last successful update.
+        self._login_rejections = 0
         self._last_success: datetime | None = None
         self._config_fetched_at: datetime | None = None
         self._firmware_fetched_at: datetime | None = None
@@ -300,23 +304,18 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         try:
             chargers = await self._async_fetch()
         except GrowattThorAuthError as err:
+            # The meaning of Growatt's login errors is not documented: with credentials
+            # that have worked, a first rejection counts as a failed poll. The next login
+            # comes after the pause that follows a failed one (api.LOGIN_COOLDOWN).
+            self._login_rejections += 1
+            if self.data and self._login_rejections < MAX_LOGIN_REJECTIONS:
+                return self._failed_poll(err)
             # Starts the reauth flow and stops polling with bad credentials.
             raise ConfigEntryAuthFailed(str(err)) from err
         except GrowattThorApiError as err:
-            self._failures += 1
-            step = BACKOFF_INTERVALS[min(self._failures, len(BACKOFF_INTERVALS)) - 1]
-            self.update_interval = max(self._base_interval, timedelta(seconds=step))
-            retry = int(self.update_interval.total_seconds())
-            if (
-                self.data
-                and self._last_success
-                and dt_util.utcnow() - self._last_success < STALE_DATA_GRACE
-            ):
-                # Brief outage or rate limit: keep entities on the last values.
-                _LOGGER.warning("Growatt cloud error, keeping last data, retry in %s s: %s", retry, err)
-                return self.data
-            raise UpdateFailed(f"{err} (retry in {retry} s)") from err
+            return self._failed_poll(err)
         self._failures = 0
+        self._login_rejections = 0
         self.update_interval = self._base_interval
         self._last_success = dt_util.utcnow()
         self._sync_devices(chargers)
@@ -324,6 +323,22 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         self._check_pv_linkage(chargers)
         self._keep_clocks_aligned(chargers)
         return chargers
+
+    def _failed_poll(self, err: GrowattThorError) -> dict[str, ThorCharger]:
+        """Slow polling down after a failed poll; the last data while it is recent enough.
+
+        Raises UpdateFailed once the data is too old, which makes the entities unavailable.
+        """
+        self._failures += 1
+        step = BACKOFF_INTERVALS[min(self._failures, len(BACKOFF_INTERVALS)) - 1]
+        self.update_interval = max(self._base_interval, timedelta(seconds=step))
+        retry = int(self.update_interval.total_seconds())
+        grace = max(STALE_DATA_GRACE, self._base_interval * STALE_DATA_POLLS)
+        if self.data and self._last_success and dt_util.utcnow() - self._last_success < grace:
+            # Brief outage or rate limit: keep entities on the last values.
+            _LOGGER.warning("Growatt cloud error, keeping last data, retry in %s s: %s", retry, err)
+            return self.data
+        raise UpdateFailed(f"{err} (retry in {retry} s)") from err
 
     def _meter_sensor_disabled(self, sn: str) -> bool:
         """Whether the user disabled this charger's Grid power entity in Home Assistant."""
