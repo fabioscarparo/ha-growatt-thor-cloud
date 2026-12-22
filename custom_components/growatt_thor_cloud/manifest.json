@@ -2,6 +2,7 @@
   "domain": "growatt_thor_cloud",
   "name": "Growatt THOR EV Charger (Cloud)",
   "after_dependencies": ["frontend", "http"],
+  "categories": ["energy.ev_charging"],
   "codeowners": [
     "@fabioscarparo"
   ],
