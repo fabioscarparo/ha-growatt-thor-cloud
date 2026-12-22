@@ -43,8 +43,11 @@ SECRET_KEYS = frozenset(
         "password",
     }
 )
-# Masked in the debug log: credentials, the session token and the Wi-Fi name.
-LOG_MASKED = SECRET_KEYS | {"token", "G_WifiSSID"}
+# Masked in the debug log: credentials, the session token, the account and the Wi-Fi name.
+LOG_MASKED = SECRET_KEYS | {"token", "userId", "G_WifiSSID"}
+# The account name is also masked inside other texts, unless it is so short that it would
+# match unrelated ones.
+MIN_MASKED_ACCOUNT = 4
 
 
 class GrowattThorError(Exception):
@@ -59,12 +62,16 @@ class GrowattThorApiError(GrowattThorError):
     """The API could not be reached or returned an error; worth retrying later."""
 
 
-def _masked(data: Any) -> Any:
-    """A reply with the LOG_MASKED fields hidden, for the debug log."""
+def _masked(data: Any, account: str) -> Any:
+    """A request or reply for the debug log, without LOG_MASKED fields and account name."""
     if isinstance(data, dict):
-        return {k: "<masked>" if k in LOG_MASKED else _masked(v) for k, v in data.items()}
+        return {
+            k: "<masked>" if k in LOG_MASKED else _masked(v, account) for k, v in data.items()
+        }
     if isinstance(data, list):
-        return [_masked(v) for v in data]
+        return [_masked(v, account) for v in data]
+    if isinstance(data, str) and len(account) >= MIN_MASKED_ACCOUNT:
+        return data.replace(account, "<account>")
     return data
 
 
@@ -98,6 +105,7 @@ class GrowattThorApi:
         user_prefix: str = DEFAULT_USER_PREFIX,
     ) -> None:
         self._session = session
+        self._username = username
         self._user_id = user_prefix + username
         self._password_hash = password_hash
         self._base_url = base_url.rstrip("/")
@@ -315,7 +323,7 @@ class GrowattThorApi:
             self._login_retry_at = time.monotonic() + LOGIN_COOLDOWN
             raise
         # The login request carries the password hash: only the reply is logged.
-        _LOGGER.debug("POST /ocpp/user (login) -> %s", _masked(data))
+        _LOGGER.debug("POST /ocpp/user (login) -> %s", _masked(data, self._username))
         token = data.get("token")
         if _result("/ocpp/user", data) != CODE_OK or not token:
             self._login_retry_at = time.monotonic() + LOGIN_COOLDOWN
@@ -336,14 +344,20 @@ class GrowattThorApi:
             await self._refresh_token(None)
         used_token = self._token
         data = await self._request(path, payload)
-        _LOGGER.debug("POST %s %s -> %s", path, payload, _masked(data))
+        self._log_call(path, payload, data)
         if _result(path, data) == CODE_NOT_LOGGED_IN:
             await self._refresh_token(used_token)
             data = await self._request(path, payload)
-            _LOGGER.debug("POST %s %s -> %s", path, payload, _masked(data))
+            self._log_call(path, payload, data)
         if _result(path, data) != CODE_OK:
             raise GrowattThorApiError(f"{path} failed: {data.get('data')}")
         return data
+
+    def _log_call(self, path: str, payload: dict[str, Any], data: dict[str, Any]) -> None:
+        """Write a request and its reply to the debug log."""
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            sent, reply = _masked(payload, self._username), _masked(data, self._username)
+            _LOGGER.debug("POST %s %s -> %s", path, sent, reply)
 
     async def _request(
         self, path: str, payload: dict[str, Any], *, include_auth: bool = True

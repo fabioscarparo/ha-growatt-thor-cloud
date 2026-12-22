@@ -349,8 +349,8 @@ password never keeps retrying.
 - For more detail, turn on *Enable debug logging* in the integration's menu (*Settings >
   Devices & services > Growatt THOR EV Charger (Cloud)*), reproduce the problem, then turn it
   off: Home Assistant downloads the log. It lists every request to Growatt's cloud and its
-  reply, with credentials, the session token and the Wi-Fi name masked; it still contains
-  the account name and the serial number.
+  reply, with credentials, the session token, the account name and the Wi-Fi name masked; it
+  still contains the serial number.
 
 ## Time zone
 Off-peak slots, Boost windows and scheduled starts run on the charger's own clock: a time zone

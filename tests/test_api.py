@@ -242,7 +242,7 @@ async def test_tariff_payload(hass, aioclient_mock) -> None:
 
 
 async def test_debug_log_masks_credentials(hass, aioclient_mock, caplog) -> None:
-    """Requests and replies are logged for debugging, without credentials or the token."""
+    """Requests and replies are logged for debugging, without credentials or account."""
     caplog.set_level(logging.DEBUG, logger="custom_components.growatt_thor_cloud.api")
     aioclient_mock.post(LOGIN_URL, json={"code": 0, "token": "tok-123"})
     aioclient_mock.post(
@@ -254,16 +254,31 @@ async def test_debug_log_masks_credentials(hass, aioclient_mock, caplog) -> None
                 "G_WifiPassword": "pw-456",
                 "G_WifiSSID": "MyNet",
                 "password": "pw-secret",
+                "userId": "card-77",
+                "site": "Home of mario.rossi",
             },
         },
     )
-    api = GrowattThorApi(async_get_clientsession(hass), "user", "pwhash-789")
+    api = GrowattThorApi(async_get_clientsession(hass), "mario.rossi", "pwhash-789")
 
     await api.async_get_config("SN1")
     assert "/ocpp/api/configInfo" in caplog.text
     assert "G_MaxCurrent" in caplog.text
-    for secret in ("tok-123", "pw-456", "MyNet", "pwhash-789", "pw-secret"):
+    assert "Home of <account>" in caplog.text
+    for secret in (
+        "tok-123", "pw-456", "MyNet", "pwhash-789", "pw-secret", "card-77", "mario.rossi"
+    ):
         assert secret not in caplog.text
+
+
+async def test_debug_log_keeps_texts_with_a_short_account(hass, aioclient_mock, caplog) -> None:
+    """A very short account name is masked in its own field only, not inside other texts."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.growatt_thor_cloud.api")
+    aioclient_mock.post(LOGIN_URL, json={"code": 0, "token": "t"})
+    aioclient_mock.post(CONFIG_URL, json={"code": 0, "data": {"deviceModel": "THOR"}})
+    await GrowattThorApi(async_get_clientsession(hass), "TH", "h").async_get_config("SN1")
+    assert "'deviceModel': 'THOR'" in caplog.text
+    assert "SHINETH" not in caplog.text
 
 
 async def test_firmware_version_payload(hass, aioclient_mock) -> None:
