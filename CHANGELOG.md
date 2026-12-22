@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.1
+### Fixed
+- *General - Clock from Home Assistant* and the *Fast - Limit*, *Fast - Start* and *Boost - Type*
+  choices went back to their defaults when Home Assistant restarted, or the integration was
+  reloaded, during a cloud outage.
+- With a polling interval of 5 minutes or more, a single failed poll made every entity
+  unavailable. The last values now last until a second poll in a row fails.
+- A login refused once while the integration runs no longer stops polling to ask for the
+  password: it is tried again after the usual 5 minute pause, and only a second refusal in a
+  row asks for it.
+- *Grid power* appears as soon as a CT is connected, without reloading the integration.
+- Wallbox card:
+  - narrow cards no longer cut the energy flow, the buttons and the badges: the circles get
+    smaller below 300 px and leave room for the sentence below them under 220 px;
+  - the charge mode stays readable while a session locks it;
+  - times follow the 12 or 24 hour format of the user's profile;
+  - the booking dialog opens with the keyboard on the chosen start, and shows the whole
+    message of a failed action on small screens.
+
 ## 0.14.0
 ### New
 - A warning in *Settings > Repairs* while a charger without a CT or meter is in PV Linkage, in
