@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { computeFlow, type Flow, type FlowInput } from "./flow";
+import { computeFlow, gridPower, type Flow, type FlowInput } from "./flow";
 
 // Power in W. The wallbox is idle and the home sensor measures it, unless a test says otherwise.
 function flow(fields: Partial<FlowInput>): Flow {
@@ -114,5 +114,36 @@ describe("home battery", () => {
 
   test("charging from the grid at night takes no solar", () => {
     assert.equal(flow({ solar: 0, gridImport: 2000, battery: -2000 }).batteryFromSolar, 0);
+  });
+});
+
+describe("grid sensors", () => {
+  test("two sensors measure one direction each", () => {
+    assert.deepEqual(gridPower(300, 0), { gridImport: 300, gridExport: 0 });
+    assert.deepEqual(gridPower(-4, 800), { gridImport: 0, gridExport: 800 });
+  });
+
+  test("one sensor negative while exporting measures both", () => {
+    assert.deepEqual(gridPower(1500, undefined), { gridImport: 1500, gridExport: 0 });
+    assert.deepEqual(gridPower(-2000, undefined), { gridImport: 0, gridExport: 2000 });
+  });
+
+  test("one sensor negative while importing measures both", () => {
+    assert.deepEqual(gridPower(undefined, 2000), { gridImport: 0, gridExport: 2000 });
+    assert.deepEqual(gridPower(undefined, -1500), { gridImport: 1500, gridExport: 0 });
+  });
+
+  test("one sensor at 0 may measure its own direction only", () => {
+    assert.deepEqual(gridPower(0, undefined), { gridImport: 0, gridExport: undefined });
+    assert.deepEqual(gridPower(undefined, 0), { gridImport: undefined, gridExport: 0 });
+  });
+
+  test("a sensor without a reading says nothing", () => {
+    assert.deepEqual(gridPower(undefined, undefined), { gridImport: undefined, gridExport: undefined });
+  });
+
+  test("the export of a signed sensor is the surplus", () => {
+    assert.equal(flow(gridPower(-2000, undefined)).surplus, 2000);
+    assert.equal(flow(gridPower(1500, undefined)).surplus, 0);
   });
 });

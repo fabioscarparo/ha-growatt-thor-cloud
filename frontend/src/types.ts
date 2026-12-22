@@ -38,7 +38,20 @@ export interface HomeAssistant {
   // times in it.
   config?: { time_zone?: string };
   themes?: { darkMode?: boolean };
-  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
+  // Rejects when the action fails, after showing the reason in a notification unless
+  // `notifyOnError` is false.
+  callService(
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+    notifyOnError?: boolean,
+  ): Promise<unknown>;
+  // An integration's texts of one category, e.g. "exceptions", in the user's language.
+  loadBackendTranslation?(
+    category: string,
+    integration: string,
+  ): Promise<(key: string, values?: Record<string, string>) => string>;
   formatEntityState(stateObj: HassEntity, state?: string): string;
 }
 

@@ -38,7 +38,7 @@ import "./booking-dialog";
 import { type BookingForm, initialForm, limitText, reservationDefaults } from "./booking";
 import "./editor";
 import { ACTIVE_STATES, SESSION_STATES, findDevices, resolveEntities } from "./entities";
-import { computeFlow, type Flow } from "./flow";
+import { computeFlow, gridPower, type Flow } from "./flow";
 import {
   formatClock,
   formatClockTime,
@@ -503,14 +503,18 @@ class ThorWallboxCard extends LitElement {
     const config = this._config!;
     const hasSolar = Boolean(config.solar_power);
     const hasGrid = Boolean(config.grid_import_power || config.grid_export_power);
+    // With one sensor, only the direction the power is going in.
+    const bothWays = Boolean(config.grid_import_power && config.grid_export_power);
     const hasBattery = Boolean(config.battery_power);
     if (!hasSolar && !hasGrid && !hasBattery) {
       return nothing;
     }
     const hass = this.hass!;
     const solar = powerInWatts(this._configured(config.solar_power));
-    const gridImport = powerInWatts(this._configured(config.grid_import_power));
-    const gridExport = powerInWatts(this._configured(config.grid_export_power));
+    const { gridImport, gridExport } = gridPower(
+      powerInWatts(this._configured(config.grid_import_power)),
+      powerInWatts(this._configured(config.grid_export_power)),
+    );
     const batteryPower = powerInWatts(this._configured(config.battery_power));
     const charging = status === "charging" && wallbox > MIN_FLOW;
     const flow = computeFlow({
@@ -579,10 +583,15 @@ class ThorWallboxCard extends LitElement {
                   <span class="label">${this._t("grid")}</span>
                   <div class="circle">
                     ${icon(mdiTransmissionTower)}
-                    ${config.grid_export_power
-                      ? html`<span class="import">${icon(mdiArrowLeft, 12)}${value(gridImport)}</span>
-                          <span class="export">${icon(mdiArrowRight, 12)}${value(gridExport)}</span>`
-                      : html`<span>${value(gridImport)}</span>`}
+                    ${bothWays || (gridImport ?? 0) > MIN_FLOW
+                      ? html`<span class="import">${icon(mdiArrowLeft, 12)}${value(gridImport)}</span>`
+                      : nothing}
+                    ${bothWays || (gridExport ?? 0) > MIN_FLOW
+                      ? html`<span class="export">${icon(mdiArrowRight, 12)}${value(gridExport)}</span>`
+                      : nothing}
+                    ${!bothWays && Math.max(gridImport ?? 0, gridExport ?? 0) <= MIN_FLOW
+                      ? html`<span>${value(gridImport ?? gridExport)}</span>`
+                      : nothing}
                   </div>
                 </div>
               `
@@ -1108,11 +1117,8 @@ class ThorWallboxCard extends LitElement {
     this._busy = true;
     try {
       await this.hass!.callService(domain, service, { entity_id: entityId, ...data });
-    } catch (err) {
-      const message = (err as { message?: string })?.message ?? String(err);
-      this.dispatchEvent(
-        new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }),
-      );
+    } catch {
+      // Home Assistant has already shown the reason in a notification.
     } finally {
       this._busy = false;
     }

@@ -24,6 +24,28 @@ export interface Flow {
 }
 
 /**
+ * Import and export at the grid connection, in W, from the sensors set on the card.
+ *
+ * Two sensors measure one direction each. A single one may measure both, negative in the
+ * other direction: what it does not read as import is export, and the other way round. At
+ * exactly 0 it says nothing about the other direction, since it may measure only its own.
+ */
+export function gridPower(
+  importSensor: number | undefined,
+  exportSensor: number | undefined,
+): Pick<FlowInput, "gridImport" | "gridExport"> {
+  if (importSensor !== undefined && exportSensor !== undefined) {
+    return { gridImport: Math.max(0, importSensor), gridExport: Math.max(0, exportSensor) };
+  }
+  const power = importSensor ?? exportSensor;
+  if (!power) {
+    return { gridImport: importSensor, gridExport: exportSensor };
+  }
+  const net = importSensor !== undefined ? power : -power;
+  return { gridImport: Math.max(0, net), gridExport: Math.max(0, -net) };
+}
+
+/**
  * Where the wallbox's power comes from, and the surplus it could use.
  *
  * In PV Linkage the wallbox reads the grid meter: only power that would leave the

@@ -27,6 +27,7 @@ import {
   serviceData,
 } from "./booking";
 import { DOMAIN } from "./entities";
+import { errorMessage } from "./errors";
 import { localize, type StringKey } from "./localize";
 import { defineElement } from "./register";
 import type { HomeAssistant } from "./types";
@@ -288,10 +289,11 @@ class ThorWallboxBooking extends LitElement {
     this._busy = true;
     this._error = undefined;
     try {
-      await this.hass.callService(DOMAIN, "start_charging", serviceData(form, this.deviceId));
+      // The dialog covers Home Assistant's notifications: it shows the reason itself.
+      await this.hass.callService(DOMAIN, "start_charging", serviceData(form, this.deviceId), undefined, false);
       this.close();
     } catch (err) {
-      this._error = (err as { message?: string })?.message ?? String(err);
+      this._error = await errorMessage(this.hass, err);
     } finally {
       this._busy = false;
     }
@@ -421,6 +423,12 @@ class ThorWallboxBooking extends LitElement {
       color: var(--primary-text-color);
       cursor: pointer;
       outline: none;
+    }
+    /* On the narrowest phones the options are as wide as their labels, to fit them all. */
+    @media (max-width: 359px) {
+      .option {
+        flex: 1 1 auto;
+      }
     }
     .option::before {
       content: "";

@@ -265,7 +265,7 @@ type: custom:thor-wallbox-card
 device_id: <charger device>
 # Optional: where the charging power comes from, with the inverter's power sensors.
 solar_power: sensor.solar_power
-home_power: sensor.home_power          # without the export sensor, to work out the surplus
+home_power: sensor.home_power          # without the grid export, to work out the surplus
 grid_import_power: sensor.grid_import_power
 grid_export_power: sensor.grid_export_power
 battery_power: sensor.battery_power    # home battery, positive while discharging
@@ -279,8 +279,12 @@ show_controls: true
 show_last_session: true
 ```
 
-With the grid export sensor, the surplus in PV Linkage is the power that would go to the grid,
-the one the charger sees: a home battery that is charging takes the surplus first. The battery
+A single grid sensor for both directions, such as the charger's own *Grid power*, goes in
+`grid_import_power` if it is negative while exporting, or in `grid_export_power` if it is
+negative while importing.
+
+With the grid export, the surplus in PV Linkage is the power that would go to the grid, the one
+the charger sees: a home battery that is charging takes the surplus first. The battery
 is shown below the wallbox, linked to solar while it charges from it and to the wallbox while
 it feeds the car. While the car charges, the card splits the charging power between solar,
 battery and grid, after the rest of the home has taken its share.

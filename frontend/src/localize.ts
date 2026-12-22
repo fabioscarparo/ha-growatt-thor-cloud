@@ -95,6 +95,8 @@ const en = {
   editor_show_last_session: "Last charge",
   helper_solar_power: "Power sensors of the inverter, to show where the wallbox power comes from.",
   helper_home_power: "Optional: with it the card works out the solar surplus.",
+  helper_grid_import_power:
+    "A single sensor for both directions goes here if it is negative while exporting, or in Grid export if it is negative while importing.",
   helper_grid_export_power:
     "Recommended for PV Linkage: the surplus becomes the power exported to the grid, the same value the wallbox reads from the meter.",
   helper_battery_power: "Optional: shows the home battery, which takes the surplus first while it charges.",
@@ -205,6 +207,8 @@ const it: Strings = {
   editor_show_last_session: "Ultima ricarica",
   helper_solar_power: "Sensori di potenza dell'inverter, per mostrare da dove arriva l'energia della wallbox.",
   helper_home_power: "Facoltativo: serve a calcolare il surplus fotovoltaico.",
+  helper_grid_import_power:
+    "Un sensore unico per le due direzioni va qui se è negativo quando immetti, oppure in Immissione in rete se è negativo quando prelevi.",
   helper_grid_export_power:
     "Consigliato in PV Linkage: il surplus diventa la potenza immessa in rete, lo stesso valore che la wallbox legge dal contatore.",
   helper_battery_power: "Facoltativo: mostra la batteria di casa, che quando si carica prende il surplus per prima.",
