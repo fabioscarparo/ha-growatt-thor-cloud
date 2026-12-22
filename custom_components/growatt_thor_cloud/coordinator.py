@@ -385,7 +385,7 @@ class GrowattThorCoordinator(DataUpdateCoordinator[dict[str, ThorCharger]]):
         """
         charger = self.data[sn]
         if charger.shared:
-            raise ClockError("Only the charger's owner can change its clock")
+            raise ClockError("owner_only")
         target = await self.async_clock_target()
         written = False
         for key, value in zip(("sysTimeZone", "G_DaylightSavingTime"), target, strict=True):

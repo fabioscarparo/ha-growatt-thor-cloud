@@ -14,19 +14,13 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 
 from .const import DOMAIN
 from .coordinator import ChargePlan, GrowattThorCoordinator
+from .errors import RuleError, ha_errors
 from .load_balancing import DAYS, MAX_POWER, MIN_POWER, Slot, async_set_slots
-from .schedule import (
-    async_cancel_reservations,
-    async_set_boost,
-    async_start,
-    effective_plan,
-    ha_errors,
-)
+from .schedule import async_cancel_reservations, async_set_boost, async_start, effective_plan
 from .tariff import MAX_PRICE, TariffSlot, async_set_tariff
 
 ATTR_DEVICE_ID = "device_id"
@@ -111,16 +105,16 @@ def _resolve(hass: HomeAssistant, device_id: str) -> tuple[GrowattThorCoordinato
                 and sn in entry.runtime_data.data
             ):
                 return entry.runtime_data, sn
-    raise ServiceValidationError(f"{device_id} is not a loaded Growatt THOR charger")
+    raise RuleError("not_a_charger", device=device_id)
 
 
 async def _async_start(call: ServiceCall) -> None:
     coordinator, sn = _resolve(call.hass, call.data[ATTR_DEVICE_ID])
     limit = call.data["limit"]
     if limit != "none" and "value" not in call.data:
-        raise ServiceValidationError(f"A value is required for a {limit} limit")
+        raise RuleError("limit_value_missing")
     if call.data["every_day"] and "start_time" not in call.data:
-        raise ServiceValidationError("every_day needs a start_time")
+        raise RuleError("start_time_missing")
 
     plan = ChargePlan(limit=limit)
     if limit != "none":
@@ -129,7 +123,7 @@ async def _async_start(call: ServiceCall) -> None:
     if "start_time" in call.data:
         plan.start = "every_day" if call.data["every_day"] else "at_time"
         plan.start_time = call.data["start_time"].replace(second=0, microsecond=0)
-    with ha_errors("Could not start charging"):
+    with ha_errors("start_failed"):
         await async_start(coordinator, sn, plan)
     # Also re-reads the reservations, which a timed start creates.
     await coordinator.async_refresh_after_write()
@@ -137,7 +131,7 @@ async def _async_start(call: ServiceCall) -> None:
 
 async def _async_cancel(call: ServiceCall) -> None:
     coordinator, sn = _resolve(call.hass, call.data[ATTR_DEVICE_ID])
-    with ha_errors("Could not cancel the reservation"):
+    with ha_errors("cancel_failed"):
         await async_cancel_reservations(coordinator, sn)
     await coordinator.async_refresh_after_write()
 
@@ -154,7 +148,7 @@ async def _async_boost(call: ServiceCall) -> None:
         for key, field in BOOST_FIELDS.items()
         if key in call.data
     }
-    with ha_errors("Could not set Boost"):
+    with ha_errors("boost_failed"):
         await async_set_boost(coordinator, sn, replace(plan, **updates), call.data["enabled"])
     # Keep the Boost entities in line with what was just sent.
     for field, value in updates.items():
@@ -175,7 +169,7 @@ async def _async_load_balancing(call: ServiceCall) -> None:
         )
         for slot in call.data["slots"]
     ]
-    with ha_errors("Could not set load balancing"):
+    with ha_errors("load_balancing_failed"):
         await async_set_slots(coordinator, sn, slots)
     # The limit sensor and the all-day limit show the new schedule.
     coordinator.async_update_listeners()
@@ -193,7 +187,7 @@ async def _async_tariff(call: ServiceCall) -> None:
         )
         for slot in call.data["slots"]
     ]
-    with ha_errors("Could not set the tariff"):
+    with ha_errors("tariff_failed"):
         await async_set_tariff(coordinator, sn, slots)
     # The "Tariff" sensor and the all-day tariff show the new slots.
     coordinator.async_update_listeners()

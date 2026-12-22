@@ -41,6 +41,7 @@ from typing import Any
 from . import time_slots
 from .coordinator import GrowattThorCoordinator, ThorCharger
 from .entity import check_owner, plain_number, to_float
+from .errors import RuleError
 
 MAX_SLOTS = 6
 # Highest price per kWh. Growatt sets no bound; Home Assistant's number entity needs one,
@@ -50,8 +51,8 @@ MAX_PRICE = 9999.0
 PRICE_DECIMALS = 4
 
 
-class TariffError(ValueError):
-    """A tariff that Growatt would not accept, reported as a validation error."""
+class TariffError(RuleError):
+    """A tariff that Growatt would not accept."""
 
 
 @dataclass(frozen=True)
@@ -108,14 +109,14 @@ def all_day_price(charger: ThorCharger) -> float | None:
 def validate(slots: Sequence[TariffSlot]) -> None:
     """Raise TariffError unless Growatt would accept the tariff."""
     if not 1 <= len(slots) <= MAX_SLOTS:
-        raise TariffError(f"A tariff has 1 to {MAX_SLOTS} slots")
+        raise TariffError("slots_count", max=MAX_SLOTS)
     for number, slot in enumerate(slots, 1):
         if slot.start == slot.end:
-            raise TariffError(f"Slot {number} starts and ends at {slot.start:%H:%M}")
+            raise TariffError("slot_empty", number=number, time=f"{slot.start:%H:%M}")
         if not 0 <= slot.price <= MAX_PRICE:
-            raise TariffError(f"Slot {number}: the price must be 0 to {MAX_PRICE:g}")
+            raise TariffError("slot_price", number=number, max=f"{MAX_PRICE:g}")
     if overlap := time_slots.first_overlap([(slot.start, slot.end) for slot in slots]):
-        raise TariffError(f"Slots {overlap[0]} and {overlap[1]} overlap")
+        raise TariffError("slots_overlap", first=overlap[0], second=overlap[1])
 
 
 async def async_set_tariff(

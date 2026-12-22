@@ -13,13 +13,13 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .coordinator import GrowattThorConfigEntry
 from .entity import PlanStoredData, ThorEntity
+from .errors import ha_errors
 from .schedule import (
     LIVE_BOOST,
     LIVE_OFF_PEAK,
     OFF_PEAK_SLOTS,
     async_update_plan,
     effective_plan,
-    ha_errors,
 )
 
 
@@ -105,7 +105,7 @@ class ThorPlanTime(ThorEntity, TimeEntity, RestoreEntity):
         )
 
     async def async_set_value(self, value: time) -> None:
-        with ha_errors("Could not update the setting"):
+        with ha_errors("setting_failed"):
             await async_update_plan(
                 self.coordinator,
                 self._sn,

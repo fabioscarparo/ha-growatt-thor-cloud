@@ -9,16 +9,15 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 
-from .api import GrowattThorError
 from .charge_mode import MODE_PV_LINKAGE
 from .const import ACTIVE_STATES, CONNECTOR_ID, DOMAIN
 from .coordinator import GrowattThorConfigEntry, ThorCharger
 from .entity import ThorEntity, check_owner
+from .errors import RuleError, ha_errors
 from .load_balancing import in_use as load_balancing_in_use
 from .schedule import (
     BOOST_MODES,
@@ -26,7 +25,6 @@ from .schedule import (
     async_set_import_grid,
     check_remote_control,
     effective_plan,
-    ha_errors,
     is_boost_on,
     is_import_grid_on,
 )
@@ -128,28 +126,22 @@ class ThorChargingSwitch(ThorEntity, SwitchEntity):
         return self.charger.connector.get("status") in ACTIVE_STATES
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        with ha_errors("Could not start charging"):
-            check_remote_control(self.charger)
-        try:
+        check_remote_control(self.charger)
+        with ha_errors("start_failed"):
             await self.coordinator.api.async_start_charging(self._sn, CONNECTOR_ID)
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not start charging: {err}") from err
         # State follows the charger, not the command: refresh to pick up the result.
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        with ha_errors("Could not stop charging"):
-            check_remote_control(self.charger)
+        check_remote_control(self.charger)
         # RemoteStopTransaction needs the id of the running transaction; 0 means none.
         transaction_id = str(self.charger.connector.get("transactionId") or "")
         if transaction_id in ("", "0"):
-            raise HomeAssistantError("No charging session is running")
-        try:
+            raise RuleError("no_session")
+        with ha_errors("stop_failed"):
             await self.coordinator.api.async_stop_charging(
                 self._sn, CONNECTOR_ID, transaction_id
             )
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not stop charging: {err}") from err
         await self.coordinator.async_request_refresh()
 
 
@@ -187,10 +179,8 @@ class ThorConfigSwitch(ThorEntity, SwitchEntity):
         """Write the setting, show it right away, then confirm with a refresh."""
         check_owner(self.charger)
         key = self.entity_description.config_key
-        try:
+        with ha_errors("setting_failed"):
             await self.coordinator.api.async_set_config(self._sn, key, value)
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not set {key}: {err}") from err
         self.charger.config[key] = value
         self.async_write_ha_state()
         await self.coordinator.async_refresh_after_write()
@@ -217,7 +207,7 @@ class ThorBoostSwitch(ThorEntity, SwitchEntity):
         await self._async_set(False)
 
     async def _async_set(self, enabled: bool) -> None:
-        with ha_errors("Could not set Boost"):
+        with ha_errors("boost_failed"):
             await async_set_boost(
                 self.coordinator, self._sn, effective_plan(self.coordinator, self._sn), enabled
             )
@@ -252,7 +242,7 @@ class ThorImportGridSwitch(ThorEntity, SwitchEntity):
         await self._async_set(False)
 
     async def _async_set(self, enabled: bool) -> None:
-        with ha_errors("Could not set grid import"):
+        with ha_errors("grid_import_failed"):
             await async_set_import_grid(
                 self.coordinator, self._sn, effective_plan(self.coordinator, self._sn), enabled
             )
@@ -295,7 +285,7 @@ class ThorClockSyncSwitch(ThorEntity, SwitchEntity, RestoreEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         check_owner(self.charger)
         # Stays off when the clock cannot be set.
-        with ha_errors("Could not set the charger's clock"):
+        with ha_errors("clock_failed"):
             await self.coordinator.async_align_clock(self._sn)
         self.coordinator.clock_sync.add(self._sn)
         # The time zone and daylight saving entities become unavailable.

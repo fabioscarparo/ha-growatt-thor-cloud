@@ -10,6 +10,8 @@ from datetime import date, datetime, time, timedelta, tzinfo
 import re
 from typing import Any
 
+from .errors import RuleError
+
 # "UTC+2", "UTC-3:30", "GMT+5:45" or plain "UTC".
 _ZONE = re.compile(r"^(?:UTC|GMT)\s*(?:([+-])\s*(\d{1,2})(?::?(\d{2}))?)?$", re.IGNORECASE)
 # Daylight saving start and end as "MM-DD&MM-DD"; "00-00&00-00" when not set.
@@ -23,7 +25,7 @@ _SCAN_DAYS = 400
 type MonthDay = tuple[int, int]
 
 
-class ClockError(ValueError):
+class ClockError(RuleError):
     """Home Assistant's time zone cannot be set on the charger."""
 
 
@@ -125,4 +127,4 @@ def zone_for(tz: tzinfo, today: date, zones: list[str]) -> str:
     for zone in zones:
         if base_offset(zone) == standard:
             return zone
-    raise ClockError(f"No time zone of the charger matches UTC{format_offset(standard)}")
+    raise ClockError("no_matching_zone", offset=format_offset(standard))

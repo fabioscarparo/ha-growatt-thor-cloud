@@ -353,6 +353,149 @@
       }
     }
   },
+  "exceptions": {
+    "owner_only": {
+      "message": "Only the charger's owner can change its settings"
+    },
+    "session_open": {
+      "message": "Stop charging before changing the charge mode or its settings"
+    },
+    "session_open_start": {
+      "message": "Limits and scheduled starts can be set once the current session ends"
+    },
+    "no_session": {
+      "message": "No charging session is running"
+    },
+    "rfid_mode": {
+      "message": "Remote start and stop are disabled in RFID authorization mode"
+    },
+    "fast_only": {
+      "message": "Scheduled charging is only available in Fast mode"
+    },
+    "start_time_missing": {
+      "message": "Set the start time first"
+    },
+    "limit_value_missing": {
+      "message": "Set the value of the limit first"
+    },
+    "duration_range": {
+      "message": "The duration limit must be between 1 minute and 23 h 59 min"
+    },
+    "no_reservation": {
+      "message": "There is no scheduled start to cancel"
+    },
+    "no_meter": {
+      "message": "PV Linkage needs a CT or meter connected to the charger"
+    },
+    "boost_mode": {
+      "message": "Boost is only available in PV Linkage and Off-peak"
+    },
+    "boost_smart_only": {
+      "message": "Off-peak only supports smart Boost"
+    },
+    "boost_times_missing": {
+      "message": "Set the start and end times of Boost first"
+    },
+    "boost_times_equal": {
+      "message": "The start and end times of Boost must differ"
+    },
+    "boost_smart_missing": {
+      "message": "Set the departure time and the energy of Boost first"
+    },
+    "grid_import_mode": {
+      "message": "Grid import is only available in PV Linkage"
+    },
+    "grid_import_missing": {
+      "message": "Set the grid import power first"
+    },
+    "no_off_peak_slots": {
+      "message": "No Off-peak slots are set"
+    },
+    "off_peak_slot_missing": {
+      "message": "Set at least one Off-peak slot with a start different from its end"
+    },
+    "off_peak_slots_max": {
+      "message": "Off-peak allows at most {max} slots"
+    },
+    "off_peak_overlap": {
+      "message": "Off-peak slots cannot overlap: a slot cannot start at the minute another ends"
+    },
+    "slots_count": {
+      "message": "Set 1 to {max} slots"
+    },
+    "slot_empty": {
+      "message": "Slot {number} starts and ends at {time}"
+    },
+    "slot_no_days": {
+      "message": "Slot {number} has no days"
+    },
+    "slot_power": {
+      "message": "Slot {number}: the limit must be between {min} and {max} kW"
+    },
+    "slot_price": {
+      "message": "Slot {number}: the price must be between 0 and {max}"
+    },
+    "slots_overlap": {
+      "message": "Slots {first} and {second} overlap"
+    },
+    "slots_overlap_days": {
+      "message": "Slots {first} and {second} overlap: slots cannot overlap, whatever their days"
+    },
+    "power_range": {
+      "message": "The limit must be between {min} and {max} kW"
+    },
+    "load_balancing_unsupported": {
+      "message": "This charger does not support load balancing"
+    },
+    "load_balancing_pv_linkage": {
+      "message": "Load balancing is not used in PV Linkage"
+    },
+    "not_a_day": {
+      "message": "{value} is not a day of the year (MM-DD)"
+    },
+    "daylight_same_day": {
+      "message": "Daylight saving must start and end on different days"
+    },
+    "no_matching_zone": {
+      "message": "No time zone of the charger matches UTC{offset}"
+    },
+    "not_a_charger": {
+      "message": "{device} is not a loaded Growatt THOR charger"
+    },
+    "start_failed": {
+      "message": "Could not start charging: {error}"
+    },
+    "stop_failed": {
+      "message": "Could not stop charging: {error}"
+    },
+    "cancel_failed": {
+      "message": "Could not cancel the scheduled start: {error}"
+    },
+    "unlock_failed": {
+      "message": "Could not unlock the connector: {error}"
+    },
+    "charge_mode_failed": {
+      "message": "Could not change the charge mode: {error}"
+    },
+    "boost_failed": {
+      "message": "Could not set Boost: {error}"
+    },
+    "grid_import_failed": {
+      "message": "Could not set the grid import: {error}"
+    },
+    "load_balancing_failed": {
+      "message": "Could not set load balancing: {error}"
+    },
+    "tariff_failed": {
+      "message": "Could not set the tariff: {error}"
+    },
+    "clock_failed": {
+      "message": "Could not set the charger's clock: {error}"
+    },
+    "setting_failed": {
+      "message": "Could not change the setting: {error}"
+    }
+  },
   "issues": {
     "pv_linkage_without_ct": {
       "title": "{name}: PV Linkage without a CT or meter",

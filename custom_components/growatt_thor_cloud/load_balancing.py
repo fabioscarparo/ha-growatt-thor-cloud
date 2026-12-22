@@ -53,6 +53,7 @@ from . import time_slots
 from .charge_mode import MODE_PV_LINKAGE, format_kw
 from .coordinator import GrowattThorCoordinator, ThorCharger
 from .entity import check_owner, to_float
+from .errors import RuleError
 
 # Weekdays in the order of the `loop` flags, named as in Home Assistant's time conditions.
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -67,8 +68,8 @@ MAX_POWER = 100.0
 DEFAULT_LABEL = "Slot"
 
 
-class LoadBalancingError(ValueError):
-    """A schedule that the charger would not accept, reported as a validation error."""
+class LoadBalancingError(RuleError):
+    """A schedule that the charger would not accept."""
 
 
 def in_use(charger: ThorCharger) -> bool:
@@ -172,22 +173,21 @@ def uses_direct_limit(charger: ThorCharger) -> bool:
 def validate(slots: Sequence[Slot]) -> None:
     """Raise LoadBalancingError unless the charger would accept the schedule."""
     if not 1 <= len(slots) <= MAX_SLOTS:
-        raise LoadBalancingError(f"A load balancing schedule has 1 to {MAX_SLOTS} slots")
+        raise LoadBalancingError("slots_count", max=MAX_SLOTS)
     for number, slot in enumerate(slots, 1):
         if slot.start == slot.end:
-            raise LoadBalancingError(f"Slot {number} starts and ends at {slot.start:%H:%M}")
+            raise LoadBalancingError(
+                "slot_empty", number=number, time=f"{slot.start:%H:%M}"
+            )
         if not slot.days:
-            raise LoadBalancingError(f"Slot {number} has no days")
+            raise LoadBalancingError("slot_no_days", number=number)
         if not MIN_POWER <= slot.power <= MAX_POWER:
             raise LoadBalancingError(
-                f"Slot {number}: the limit must be {MIN_POWER:g} to {MAX_POWER:g} kW"
+                "slot_power", number=number, min=f"{MIN_POWER:g}", max=f"{MAX_POWER:g}"
             )
     # Overlaps count whatever the days: the charger compares the times only.
     if overlap := time_slots.first_overlap([(slot.start, slot.end) for slot in slots]):
-        raise LoadBalancingError(
-            f"Slots {overlap[0]} and {overlap[1]} overlap: slots must not overlap, "
-            "whatever their days"
-        )
+        raise LoadBalancingError("slots_overlap_days", first=overlap[0], second=overlap[1])
 
 
 def _label(schedule: dict[str, Any]) -> str:
@@ -211,9 +211,9 @@ async def async_set_slots(
     charger = coordinator.data[sn]
     check_owner(charger)
     if not charger.supports("isSupportLoadBalancing"):
-        raise LoadBalancingError("This charger does not support load balancing")
+        raise LoadBalancingError("load_balancing_unsupported")
     if charger.charge_mode.get("mode") == MODE_PV_LINKAGE:
-        raise LoadBalancingError("Load balancing is not used in PV Linkage")
+        raise LoadBalancingError("load_balancing_pv_linkage")
     validate(slots)
     schedule = charger.load_balancing
     label = _label(schedule)
@@ -239,11 +239,13 @@ async def async_set_all_day_limit(
         return
     check_owner(charger)
     if not charger.supports("isSupportLoadBalancing"):
-        raise LoadBalancingError("This charger does not support load balancing")
+        raise LoadBalancingError("load_balancing_unsupported")
     if charger.charge_mode.get("mode") == MODE_PV_LINKAGE:
-        raise LoadBalancingError("Load balancing is not used in PV Linkage")
+        raise LoadBalancingError("load_balancing_pv_linkage")
     if not MIN_POWER <= power <= MAX_POWER:
-        raise LoadBalancingError(f"The limit must be {MIN_POWER:g} to {MAX_POWER:g} kW")
+        raise LoadBalancingError(
+            "power_range", min=f"{MIN_POWER:g}", max=f"{MAX_POWER:g}"
+        )
     text = format_kw(power)
     await coordinator.api.async_set_config(sn, "G_ExternalLimitPower", text)
     charger.config["G_ExternalLimitPower"] = text

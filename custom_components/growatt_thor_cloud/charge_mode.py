@@ -12,7 +12,8 @@ from typing import Any
 
 from .const import MODE_FAST, MODE_OFF_PEAK, MODE_PV_LINKAGE
 from .coordinator import ThorCharger, grid_sensor_connected
-from .entity import plain_number, to_float
+from .entity import check_owner, plain_number, to_float
+from .errors import RuleError
 
 # Off-peak takes at most 5 slots (time1 to time5 in G_PeriodTime).
 MAX_OFF_PEAK_SLOTS = 5
@@ -35,11 +36,10 @@ def supported_modes(charger: ThorCharger) -> list[str]:
 
 
 def check_mode_change(charger: ThorCharger) -> None:
-    """Raise ValueError when the mode and its settings must not change now."""
-    if charger.shared:
-        raise ValueError("Only the charger's owner can change its charge mode")
+    """Raise RuleError when the mode and its settings must not change now."""
+    check_owner(charger)
     if charger.in_session:
-        raise ValueError("Stop charging before changing the charge mode or its settings")
+        raise RuleError("session_open")
 
 
 def format_kw(value: object) -> str:
@@ -70,7 +70,7 @@ def charge_mode_fields(
     mode; a mode switch starts from the defaults (Boost off; PV Linkage:
     manual type, no grid import; Off-peak: smart type). Off-peak uses the
     given G_PeriodTime, else the last slots used, else the cheapest tariff
-    slots. Raises ValueError when a required value is missing, during a
+    slots. Raises RuleError when a required value is missing, during a
     session and on chargers only shared with the account.
     """
     check_mode_change(charger)
@@ -92,7 +92,7 @@ def charge_mode_fields(
             "G_ExternalSamplingCurWring", current.get("G_ExternalSamplingCurWring")
         )
         if not grid_sensor_connected(sampling, charger.connector):
-            raise ValueError("PV Linkage needs a CT or meter connected to the charger")
+            raise RuleError("no_meter")
         fields["G_ExternalSamplingCurWring"] = str(sampling)
         fields["G_PowerMeterType"] = (
             charger.config.get("G_PowerMeterType") or current.get("G_PowerMeterType") or ""
@@ -108,7 +108,7 @@ def charge_mode_fields(
             or cheapest_period_time(charger)
         )
         if not period:
-            raise ValueError("No off-peak time slots configured")
+            raise RuleError("no_off_peak_slots")
         fields["G_PeriodTime"] = period
     fields.update(overrides)
     return fields

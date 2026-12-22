@@ -7,11 +7,9 @@ from dataclasses import dataclass
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .api import GrowattThorError
 from .charge_mode import (
     MODE_FAST,
     MODE_OFF_PEAK,
@@ -23,11 +21,11 @@ from .clock import time_zone
 from .const import CONNECTOR_ID
 from .coordinator import GrowattThorConfigEntry
 from .entity import PlanStoredData, ThorEntity, check_owner
+from .errors import ha_errors
 from .schedule import (
     LIVE_BOOST,
     async_update_plan,
     effective_plan,
-    ha_errors,
     off_peak_fields,
 )
 
@@ -139,7 +137,7 @@ class ThorChargeModeSelect(ThorEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         mode = CHARGE_MODES[option]
-        with ha_errors("Could not set charge mode"):
+        with ha_errors("charge_mode_failed"):
             if mode == MODE_OFF_PEAK:
                 # Off-peak goes with the staged slots (Off-peak - Slot n entities).
                 plan = effective_plan(self.coordinator, self._sn)
@@ -180,10 +178,8 @@ class ThorSelect(ThorEntity, SelectEntity):
         check_owner(self.charger)
         key = self.entity_description.config_key
         value = self.entity_description.values[option]
-        try:
+        with ha_errors("setting_failed"):
             await self.coordinator.api.async_set_config(self._sn, key, value)
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not set {key}: {err}") from err
         self.charger.config[key] = value
         self.async_write_ha_state()
         await self.coordinator.async_refresh_after_write()
@@ -223,7 +219,7 @@ class ThorPlanSelect(ThorEntity, SelectEntity, RestoreEntity):
         )
 
     async def async_select_option(self, option: str) -> None:
-        with ha_errors("Could not update the setting"):
+        with ha_errors("setting_failed"):
             await async_update_plan(
                 self.coordinator,
                 self._sn,
@@ -267,10 +263,8 @@ class ThorTimeZoneSelect(ThorEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Write the setting, show it right away, then confirm with a refresh."""
         check_owner(self.charger)
-        try:
+        with ha_errors("setting_failed"):
             await self.coordinator.api.async_set_config(self._sn, "sysTimeZone", option)
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not set the time zone: {err}") from err
         self.charger.config["sysTimeZone"] = option
         self.async_write_ha_state()
         await self.coordinator.async_refresh_after_write()

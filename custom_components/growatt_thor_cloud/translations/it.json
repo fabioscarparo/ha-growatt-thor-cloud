@@ -353,6 +353,149 @@
       }
     }
   },
+  "exceptions": {
+    "owner_only": {
+      "message": "Solo il proprietario della wallbox può cambiarne le impostazioni"
+    },
+    "session_open": {
+      "message": "Arresta la ricarica prima di cambiare la modalità di ricarica o le sue impostazioni"
+    },
+    "session_open_start": {
+      "message": "Limiti e avvii programmati si impostano quando la sessione in corso è finita"
+    },
+    "no_session": {
+      "message": "Nessuna ricarica in corso"
+    },
+    "rfid_mode": {
+      "message": "Con l'autorizzazione RFID l'avvio e l'arresto da remoto sono disattivati"
+    },
+    "fast_only": {
+      "message": "La ricarica programmata è disponibile solo in modalità Fast"
+    },
+    "start_time_missing": {
+      "message": "Imposta prima l'orario di avvio"
+    },
+    "limit_value_missing": {
+      "message": "Imposta prima il valore del limite"
+    },
+    "duration_range": {
+      "message": "Il limite di durata deve essere tra 1 minuto e 23 h 59 min"
+    },
+    "no_reservation": {
+      "message": "Non c'è nessun avvio programmato da annullare"
+    },
+    "no_meter": {
+      "message": "PV Linkage richiede un CT o un contatore collegato alla wallbox"
+    },
+    "boost_mode": {
+      "message": "Il Boost è disponibile solo in PV Linkage e Off-peak"
+    },
+    "boost_smart_only": {
+      "message": "In Off-peak è disponibile solo il Boost smart"
+    },
+    "boost_times_missing": {
+      "message": "Imposta prima l'inizio e il termine del Boost"
+    },
+    "boost_times_equal": {
+      "message": "L'inizio e il termine del Boost devono essere diversi"
+    },
+    "boost_smart_missing": {
+      "message": "Imposta prima l'orario di partenza e l'energia del Boost"
+    },
+    "grid_import_mode": {
+      "message": "L'importazione da rete è disponibile solo in PV Linkage"
+    },
+    "grid_import_missing": {
+      "message": "Imposta prima la potenza importata da rete"
+    },
+    "no_off_peak_slots": {
+      "message": "Nessuna fascia Off-peak impostata"
+    },
+    "off_peak_slot_missing": {
+      "message": "Imposta almeno una fascia Off-peak con l'inizio diverso dal termine"
+    },
+    "off_peak_slots_max": {
+      "message": "Off-peak accetta al massimo {max} fasce"
+    },
+    "off_peak_overlap": {
+      "message": "Le fasce Off-peak non possono sovrapporsi: una fascia non può iniziare nel minuto in cui ne termina un'altra"
+    },
+    "slots_count": {
+      "message": "Imposta da 1 a {max} fasce"
+    },
+    "slot_empty": {
+      "message": "La fascia {number} inizia e termina alle {time}"
+    },
+    "slot_no_days": {
+      "message": "La fascia {number} non ha giorni"
+    },
+    "slot_power": {
+      "message": "Fascia {number}: il limite deve essere tra {min} e {max} kW"
+    },
+    "slot_price": {
+      "message": "Fascia {number}: il prezzo deve essere tra 0 e {max}"
+    },
+    "slots_overlap": {
+      "message": "Le fasce {first} e {second} si sovrappongono"
+    },
+    "slots_overlap_days": {
+      "message": "Le fasce {first} e {second} si sovrappongono: non è possibile nemmeno in giorni diversi"
+    },
+    "power_range": {
+      "message": "Il limite deve essere tra {min} e {max} kW"
+    },
+    "load_balancing_unsupported": {
+      "message": "Questa wallbox non supporta il bilanciamento del carico"
+    },
+    "load_balancing_pv_linkage": {
+      "message": "Il bilanciamento del carico non si usa in PV Linkage"
+    },
+    "not_a_day": {
+      "message": "{value} non è un giorno dell'anno (MM-GG)"
+    },
+    "daylight_same_day": {
+      "message": "L'ora legale deve iniziare e finire in giorni diversi"
+    },
+    "no_matching_zone": {
+      "message": "Nessun fuso orario della wallbox corrisponde a UTC{offset}"
+    },
+    "not_a_charger": {
+      "message": "{device} non è una wallbox Growatt THOR attiva"
+    },
+    "start_failed": {
+      "message": "Avvio della ricarica non riuscito: {error}"
+    },
+    "stop_failed": {
+      "message": "Arresto della ricarica non riuscito: {error}"
+    },
+    "cancel_failed": {
+      "message": "Annullamento dell'avvio programmato non riuscito: {error}"
+    },
+    "unlock_failed": {
+      "message": "Sblocco del connettore non riuscito: {error}"
+    },
+    "charge_mode_failed": {
+      "message": "Cambio della modalità di ricarica non riuscito: {error}"
+    },
+    "boost_failed": {
+      "message": "Impostazione del Boost non riuscita: {error}"
+    },
+    "grid_import_failed": {
+      "message": "Impostazione dell'importazione da rete non riuscita: {error}"
+    },
+    "load_balancing_failed": {
+      "message": "Impostazione del bilanciamento del carico non riuscita: {error}"
+    },
+    "tariff_failed": {
+      "message": "Impostazione della tariffa non riuscita: {error}"
+    },
+    "clock_failed": {
+      "message": "Impostazione dell'orologio della wallbox non riuscita: {error}"
+    },
+    "setting_failed": {
+      "message": "Modifica dell'impostazione non riuscita: {error}"
+    }
+  },
   "issues": {
     "pv_linkage_without_ct": {
       "title": "{name}: PV Linkage senza CT o contatore",

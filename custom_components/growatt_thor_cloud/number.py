@@ -20,14 +20,13 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .api import GrowattThorError
 from .charge_mode import MODE_PV_LINKAGE
 from .coordinator import GrowattThorConfigEntry, ThorCharger
 from .entity import PlanStoredData, ThorEntity, check_owner, to_float
+from .errors import ha_errors
 from .load_balancing import (
     MAX_POWER,
     MIN_POWER,
@@ -42,7 +41,6 @@ from .schedule import (
     MAX_DURATION_MINUTES,
     async_update_plan,
     effective_plan,
-    ha_errors,
 )
 from .tariff import MAX_PRICE, TariffSlot, all_day_price, async_set_tariff
 from .time_slots import WHOLE_DAY
@@ -230,10 +228,8 @@ class ThorNumber(ThorEntity, NumberEntity):
         check_owner(self.charger)
         key = self.entity_description.config_key
         api_value = self.entity_description.to_api(value)
-        try:
+        with ha_errors("setting_failed"):
             await self.coordinator.api.async_set_config(self._sn, key, api_value)
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not set {key}: {err}") from err
         self.charger.config[key] = api_value
         self.async_write_ha_state()
         await self.coordinator.async_refresh_after_write()
@@ -291,7 +287,7 @@ class ThorPlanNumber(ThorEntity, NumberEntity, RestoreEntity):
         )
 
     async def async_set_native_value(self, value: float) -> None:
-        with ha_errors("Could not update the setting"):
+        with ha_errors("setting_failed"):
             await async_update_plan(
                 self.coordinator,
                 self._sn,
@@ -328,7 +324,7 @@ class ThorLoadBalancingNumber(ThorEntity, NumberEntity):
         return all_day_limit(self.charger)
 
     async def async_set_native_value(self, value: float) -> None:
-        with ha_errors("Could not set the load balancing limit"):
+        with ha_errors("load_balancing_failed"):
             await async_set_all_day_limit(self.coordinator, self._sn, round(value, 1))
         # The limit sensor shows the new schedule too.
         self.coordinator.async_update_listeners()
@@ -364,7 +360,7 @@ class ThorTariffNumber(ThorEntity, NumberEntity):
         return all_day_price(self.charger)
 
     async def async_set_native_value(self, value: float) -> None:
-        with ha_errors("Could not set the tariff"):
+        with ha_errors("tariff_failed"):
             await async_set_tariff(
                 self.coordinator, self._sn, [TariffSlot(*WHOLE_DAY, round(value, 4))]
             )

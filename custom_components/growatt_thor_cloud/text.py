@@ -21,13 +21,12 @@ import re
 from homeassistant.components.text import TextEntity, TextMode
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import GrowattThorError
 from .clock import NO_DAYLIGHT_SAVING
 from .coordinator import GrowattThorConfigEntry
 from .entity import ThorEntity, check_owner
+from .errors import RuleError, ha_errors
 
 KEY = "G_DaylightSavingTime"
 UNSET = "00-00"  # One half of NO_DAYLIGHT_SAVING.
@@ -55,12 +54,12 @@ def _dates(setting: object) -> list[str]:
 
 
 def _check_date(value: str) -> None:
-    """Raise ServiceValidationError unless `value` is a real "MM-DD" day."""
+    """Raise RuleError unless `value` is a real "MM-DD" day."""
     try:
         month, day = (int(part) for part in value.split("-"))
         date(2024, month, day)  # A leap year, so 02-29 is accepted.
     except ValueError as err:
-        raise ServiceValidationError(f"{value} is not a day of the year (MM-DD)") from err
+        raise RuleError("not_a_day", value=value) from err
 
 
 class ThorDaylightSavingText(ThorEntity, TextEntity):
@@ -97,12 +96,10 @@ class ThorDaylightSavingText(ThorEntity, TextEntity):
         dates = _dates(self.charger.config.get(KEY))
         dates[self._index] = value or UNSET
         if dates[0] == dates[1] and dates[0] != UNSET:
-            raise ServiceValidationError("Daylight saving must start and end on different days")
+            raise RuleError("daylight_same_day")
         setting = "&".join(dates)
-        try:
+        with ha_errors("setting_failed"):
             await self.coordinator.api.async_set_config(self._sn, KEY, setting)
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not set daylight saving: {err}") from err
         self.charger.config[KEY] = setting
         # Both dates show the new setting.
         self.coordinator.async_update_listeners()

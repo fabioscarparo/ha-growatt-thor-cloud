@@ -6,17 +6,14 @@ the actions all send them through these helpers, so both behave the same.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from dataclasses import replace
 from datetime import datetime, time, timedelta
 from typing import Any
 
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from . import time_slots
-from .api import GrowattThorError
 from .charge_mode import (
     MAX_OFF_PEAK_SLOTS,
     MODE_FAST,
@@ -30,6 +27,7 @@ from .charge_mode import (
 from .const import CONNECTOR_ID, LIMIT_COST, LIMIT_DURATION, LIMIT_ENERGY
 from .coordinator import ChargePlan, GrowattThorCoordinator, ThorCharger
 from .entity import plain_number, to_float
+from .errors import RuleError
 
 # Plan limit type -> session limit key (cKey), and back.
 LIMIT_KEYS = {"cost": LIMIT_COST, "energy": LIMIT_ENERGY, "duration": LIMIT_DURATION}
@@ -52,19 +50,8 @@ def reservation_limit_value(reservation: dict[str, Any]) -> float | None:
     return to_float(raw)
 
 
-class PlanError(ValueError):
+class PlanError(RuleError):
     """The staged values cannot be sent as they are."""
-
-
-@contextmanager
-def ha_errors(action: str) -> Iterator[None]:
-    """Report invalid values as validation errors and cloud failures as action errors."""
-    try:
-        yield
-    except ValueError as err:
-        raise ServiceValidationError(str(err)) from err
-    except GrowattThorError as err:
-        raise HomeAssistantError(f"{action}: {err}") from err
 
 
 # --- Scheduled start ------------------------------------------------------
@@ -76,11 +63,11 @@ def limit_fields(plan: ChargePlan) -> tuple[str | None, str | None]:
         return None, None
     value = getattr(plan, f"limit_{plan.limit}")
     if value is None:
-        raise PlanError(f"Set the {plan.limit} limit value first")
+        raise PlanError("limit_value_missing")
     if plan.limit == "duration":
         minutes = int(value)
         if not 1 <= minutes <= MAX_DURATION_MINUTES:
-            raise PlanError("The duration limit must be between 1 minute and 23 h 59 min")
+            raise PlanError("duration_range")
         return LIMIT_DURATION, str(minutes)
     return LIMIT_KEYS[plan.limit], plain_number(value)
 
@@ -94,7 +81,7 @@ def next_start(at: time, now: datetime) -> datetime:
 def check_remote_control(charger: ThorCharger) -> None:
     """Raise PlanError when sessions cannot be started or stopped remotely."""
     if charger.rfid_only:
-        raise PlanError("Remote start and stop are disabled in RFID authorization mode")
+        raise PlanError("rfid_mode")
 
 
 async def async_start(coordinator: GrowattThorCoordinator, sn: str, plan: ChargePlan) -> None:
@@ -104,14 +91,14 @@ async def async_start(coordinator: GrowattThorCoordinator, sn: str, plan: Charge
     """
     charger = coordinator.data[sn]
     if charger.charge_mode.get("mode") != MODE_FAST:
-        raise PlanError("Scheduled charging is only available in Fast mode")
+        raise PlanError("fast_only")
     if charger.in_session:
-        raise PlanError("Limits and scheduled starts can be set once the current session ends")
+        raise PlanError("session_open_start")
     if plan.start == "now":
         check_remote_control(charger)
     key, value = limit_fields(plan)
     if plan.start != "now" and plan.start_time is None:
-        raise PlanError("Set the start time first")
+        raise PlanError("start_time_missing")
     if plan.start == "now":
         await coordinator.api.async_start_charging(sn, CONNECTOR_ID, key, value)
     else:
@@ -129,7 +116,7 @@ async def async_cancel_reservations(coordinator: GrowattThorCoordinator, sn: str
     """Cancel every reservation of the charger."""
     reservations = coordinator.data[sn].reservations
     if not reservations:
-        raise PlanError("No reservation to cancel")
+        raise PlanError("no_reservation")
     for reservation in reservations:
         await coordinator.api.async_cancel_reservation(sn, reservation)
 
@@ -236,7 +223,7 @@ def boost_fields(charger: ThorCharger, plan: ChargePlan, enabled: bool) -> dict[
     """chargeMode update turning Boost on with the plan's settings, or off."""
     mode = charger.charge_mode.get("mode")
     if mode not in BOOST_MODES:
-        raise PlanError("Boost is only available in PV Linkage and Off-peak")
+        raise PlanError("boost_mode")
     check_mode_change(charger)
     if not enabled:
         return charge_mode_fields(charger, mode, boost="0", config="")
@@ -244,13 +231,13 @@ def boost_fields(charger: ThorCharger, plan: ChargePlan, enabled: bool) -> dict[
     boost_type = "smart" if mode == MODE_OFF_PEAK else plan.boost_type
     if boost_type == "manual":
         if plan.boost_from is None or plan.boost_to is None:
-            raise PlanError("Set the Boost from and to times first")
+            raise PlanError("boost_times_missing")
         if plan.boost_from == plan.boost_to:
-            raise PlanError("Boost start and end times must differ")
+            raise PlanError("boost_times_equal")
         config = f"time1={plan.boost_from:%H:%M}-{plan.boost_to:%H:%M}"
     else:
         if plan.boost_departure is None or plan.boost_energy is None:
-            raise PlanError("Set the Boost departure time and energy first")
+            raise PlanError("boost_smart_missing")
         config = f"contime={plan.boost_departure:%H:%M}&energy={plain_number(plan.boost_energy)}"
     return charge_mode_fields(charger, mode, boost="1", boostType=boost_type, config=config)
 
@@ -318,16 +305,14 @@ def period_time(plan: ChargePlan) -> str:
             slots.append((slot_from, slot_to))
     slots += _parse_periods("&".join(f"x={window}" for window in plan.off_peak_extra))
     if not slots:
-        raise PlanError("Set at least one off-peak slot with a start different from its end")
+        raise PlanError("off_peak_slot_missing")
     if len(slots) > MAX_OFF_PEAK_SLOTS:
-        raise PlanError(f"Off-peak allows at most {MAX_OFF_PEAK_SLOTS} slots")
+        raise PlanError("off_peak_slots_max", max=MAX_OFF_PEAK_SLOTS)
     covered: set[int] = set()
     for slot in slots:
         minutes = time_slots.minutes(*slot)
         if covered & minutes:
-            raise PlanError(
-                "Off-peak slots cannot overlap (a slot may not start at the minute another ends)"
-            )
+            raise PlanError("off_peak_overlap")
         covered |= minutes
     return "&".join(
         f"time{i}={slot_from:%H:%M}-{slot_to:%H:%M}"
@@ -365,12 +350,12 @@ def is_import_grid_on(charger: ThorCharger) -> bool:
 def import_grid_fields(charger: ThorCharger, plan: ChargePlan, enabled: bool) -> dict[str, Any]:
     """PV Linkage update with grid import on, at the plan's power, or off (surplus only)."""
     if charger.charge_mode.get("mode") != MODE_PV_LINKAGE:
-        raise PlanError("Grid import is only available in PV Linkage")
+        raise PlanError("grid_import_mode")
     check_mode_change(charger)
     if not enabled:
         return charge_mode_fields(charger, MODE_PV_LINKAGE, importGrid="0")
     if not plan.import_grid:
-        raise PlanError("Set the grid import power first")
+        raise PlanError("grid_import_missing")
     return charge_mode_fields(charger, MODE_PV_LINKAGE, importGrid=format_kw(plan.import_grid))
 
 
@@ -411,7 +396,7 @@ async def async_update_plan(
             and value == "manual"
             and charger.charge_mode.get("mode") == MODE_OFF_PEAK
         ):
-            raise PlanError("Off-peak mode only supports smart Boost")
+            raise PlanError("boost_smart_only")
         await async_set_boost(coordinator, sn, updated, True)
         sent = True
     elif live == LIVE_IMPORT_GRID and is_import_grid_on(charger):

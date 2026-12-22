@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import GrowattThorError
 from .charge_mode import MODE_FAST
 from .const import CONNECTOR_ID, UNLOCK_STATES
 from .coordinator import GrowattThorConfigEntry
 from .entity import ThorEntity
-from .schedule import async_cancel_reservations, async_start, ha_errors
+from .errors import ha_errors
+from .schedule import async_cancel_reservations, async_start
 
 
 async def async_setup_entry(
@@ -50,7 +49,7 @@ class ThorStartPlanButton(ThorEntity, ButtonEntity):
         )
 
     async def async_press(self) -> None:
-        with ha_errors("Could not start charging"):
+        with ha_errors("start_failed"):
             await async_start(self.coordinator, self._sn, self.coordinator.plan(self._sn))
         # Also re-reads the reservations, which a timed start creates.
         await self.coordinator.async_refresh_after_write()
@@ -67,7 +66,7 @@ class ThorCancelButton(ThorEntity, ButtonEntity):
         return super().available and bool(self.charger.reservations)
 
     async def async_press(self) -> None:
-        with ha_errors("Could not cancel the reservation"):
+        with ha_errors("cancel_failed"):
             await async_cancel_reservations(self.coordinator, self._sn)
         await self.coordinator.async_refresh_after_write()
 
@@ -83,9 +82,7 @@ class ThorUnlockButton(ThorEntity, ButtonEntity):
         return super().available and self.charger.connector.get("status") in UNLOCK_STATES
 
     async def async_press(self) -> None:
-        try:
+        with ha_errors("unlock_failed"):
             await self.coordinator.api.async_unlock(self._sn, CONNECTOR_ID)
-        except GrowattThorError as err:
-            raise HomeAssistantError(f"Could not unlock the connector: {err}") from err
         # The lock state comes with the connector data: refresh to pick it up.
         await self.coordinator.async_request_refresh()
