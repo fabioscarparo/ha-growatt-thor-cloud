@@ -75,6 +75,19 @@ async def test_no_ct_connected(hass: HomeAssistant, mock_api) -> None:
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_ID) is None
 
 
+async def test_ct_connected_later(hass: HomeAssistant, mock_api) -> None:
+    """A CT connected while the integration runs adds Grid power, once."""
+    no_ct(mock_api)
+    set_charge_mode(mock_api, mode="fast")
+    entry = await setup_integration(hass)
+    set_connector(mock_api, ct=True)
+    for _ in range(2):
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    assert float(state(hass, "sensor", "grid_power").state) == 1250
+    assert "pv_linkage" in state(hass, "select", "charge_mode").attributes["options"]
+
+
 async def test_pv_linkage_without_ct_warns_until_changed(hass: HomeAssistant, mock_api) -> None:
     """A charger left in PV Linkage without a CT is flagged in Repairs until Fast is chosen."""
     no_ct(mock_api)

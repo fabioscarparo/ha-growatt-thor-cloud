@@ -205,7 +205,8 @@ class ThorSensorDescription(SensorEntityDescription):
     currency_unit: str | None = None
     # When set, the sensor is available only while this returns True.
     available_fn: Callable[[ThorCharger], bool] | None = None
-    # When set, the sensor is created only for chargers where this returns True.
+    # When set, the sensor is created only for chargers where this returns True, at setup
+    # or as soon as it does.
     supported_fn: Callable[[ThorCharger], bool] | None = None
 
 
@@ -421,17 +422,27 @@ async def async_setup_entry(
 ) -> None:
     """One set of sensors per charger found at setup."""
     coordinator = entry.runtime_data
-    async_add_entities(
-        [
-            *(
-                ThorSensor(coordinator, sn, description)
-                for sn, charger in coordinator.data.items()
-                for description in SENSORS
-                if description.supported_fn is None or description.supported_fn(charger)
-            ),
-            *(ThorTodayEnergySensor(coordinator, sn) for sn in coordinator.data),
-        ]
-    )
+    async_add_entities(ThorTodayEnergySensor(coordinator, sn) for sn in coordinator.data)
+    # Sensors still to create, by charger: those it does not support stay here, since a CT
+    # can be connected later.
+    missing = {sn: list(SENSORS) for sn in coordinator.data}
+
+    @callback
+    def add_supported() -> None:
+        """Create the missing sensors that their charger supports by now."""
+        entities: list[ThorSensor] = []
+        for sn, descriptions in missing.items():
+            if (charger := coordinator.data.get(sn)) is None:
+                continue
+            for description in list(descriptions):
+                if description.supported_fn is None or description.supported_fn(charger):
+                    descriptions.remove(description)
+                    entities.append(ThorSensor(coordinator, sn, description))
+        if entities:
+            async_add_entities(entities)
+
+    add_supported()
+    entry.async_on_unload(coordinator.async_add_listener(add_supported))
 
 
 class ThorSensor(ThorEntity, SensorEntity):
