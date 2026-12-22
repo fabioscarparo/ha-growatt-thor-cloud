@@ -41,6 +41,7 @@ import { ACTIVE_STATES, SESSION_STATES, findDevices, resolveEntities } from "./e
 import { computeFlow, type Flow } from "./flow";
 import {
   formatClock,
+  formatClockTime,
   formatKw,
   formatMinutes,
   formatNumber,
@@ -556,7 +557,7 @@ class ThorWallboxCard extends LitElement {
     const spacer = html`<div class="node spacer"></div><div class="line spacer"></div>`;
 
     return html`
-      <div class="flow">
+      <div class="flow ${notes.length ? "" : "no-note"}">
         <div class="row">
           ${hasSolar
             ? html`
@@ -790,7 +791,7 @@ class ThorWallboxCard extends LitElement {
           formatClock(this._state(`time.off_peak_${n}_to`)),
         ])
         .filter(([from, to]) => from && to && from !== to)
-        .map(([from, to]) => `${from}-${to}`);
+        .map(([from, to]) => `${formatClockTime(hass, from!)}-${formatClockTime(hass, to!)}`);
       if (slots.length) {
         badges.push({ icon: mdiWeatherNight, color: OFF_PEAK_COLOR, label: this._t("slots"), text: slots.join(", ") });
       }
@@ -898,7 +899,7 @@ class ThorWallboxCard extends LitElement {
       return `${label} · ${this._t("done_of", { done: format(done), target: format(target) })}`;
     }
     const time = formatClock(this._state("time.boost_departure"));
-    const label = time ? this._t("boost_by", { time }) : "Boost";
+    const label = time ? this._t("boost_by", { time: formatClockTime(hass, time) }) : "Boost";
     const done = numericState(this._obj("sensor.session_energy"));
     const target = numericState(this._obj("number.boost_energy"));
     if (done === undefined || target === undefined) {

@@ -6,9 +6,11 @@ export const cardStyles = css`
   :host {
     --tile-color: var(--state-inactive-color, #9e9e9e);
   }
+  /* The narrow layouts at the end follow the card's own width. */
   ha-card {
     height: 100%;
     overflow: hidden;
+    container-type: inline-size;
   }
   svg {
     display: block;
@@ -336,10 +338,11 @@ export const cardStyles = css`
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
+    min-height: 36px;
     min-width: 36px;
+    max-width: 100%;
     box-sizing: border-box;
-    padding: 0 12px;
+    padding: 4px 12px;
     border-width: var(--ha-card-border-width, 1px);
     border-style: solid;
     border-color: var(--ha-card-border-color, var(--divider-color, #e0e0e0));
@@ -387,6 +390,7 @@ export const cardStyles = css`
     color: var(--primary-text-color);
   }
   .progress .caption .pct {
+    flex: none;
     font-weight: var(--ha-font-weight-medium, 500);
   }
   .bar {
@@ -403,8 +407,10 @@ export const cardStyles = css`
     background: var(--tile-color);
     opacity: 0.2;
   }
+  /* Side by side while their labels fit, else one below the other. */
   .buttons {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
   }
   .button {
@@ -412,8 +418,8 @@ export const cardStyles = css`
     overflow: hidden;
     z-index: 0;
     flex: 1 1 0;
-    min-width: 0;
-    height: 42px;
+    min-width: max-content;
+    min-height: 42px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -455,25 +461,24 @@ export const cardStyles = css`
   .button span {
     position: relative;
   }
-  .button span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .select {
     position: relative;
     overflow: hidden;
-    height: 42px;
+    min-height: 42px;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 10px;
+    padding: 5px 10px;
     box-sizing: border-box;
     border-radius: var(--ha-card-features-border-radius, 12px);
     letter-spacing: 0.25px;
     color: var(--primary-text-color);
   }
+  /* Locked, it still says which mode the charger is in: only the icons are dimmed. */
   .select.disabled {
+    color: var(--secondary-text-color);
+  }
+  .select.disabled svg {
     color: var(--disabled-color, #bdbdbd);
   }
   .select svg,
@@ -533,5 +538,65 @@ export const cardStyles = css`
   }
   .features .note {
     padding: 0 4px;
+  }
+
+  /* Narrow cards, such as half a dashboard section: smaller circles, and texts on more
+     lines instead of cut. */
+  @container (max-width: 300px) {
+    .secondary,
+    .select.schedule .current {
+      white-space: normal;
+    }
+    .flow {
+      padding-inline: 8px;
+    }
+    .flow .note {
+      padding-inline: 8px;
+    }
+    .node,
+    .node .circle {
+      width: 64px;
+    }
+    .node .circle {
+      height: 64px;
+      gap: 1px;
+      font-size: 11px;
+    }
+    .node .circle > svg {
+      width: 18px;
+      height: 18px;
+    }
+    .circle .import,
+    .circle .export,
+    .circle .charging,
+    .circle .discharging {
+      gap: 0;
+    }
+    .node .label {
+      max-width: 64px;
+      font-size: 11px;
+    }
+    .line {
+      margin-top: 49px;
+    }
+  }
+  /* Three circles do not fit: the sentence below them says where the power comes from. */
+  @container (max-width: 219px) {
+    .flow .row,
+    .flow .node.battery,
+    .flow .links,
+    .flow.no-note {
+      display: none;
+    }
+    .button {
+      flex-basis: 100%;
+      min-width: 0;
+    }
+    .tile {
+      padding-bottom: 4px;
+    }
+    .select.schedule svg:last-child {
+      display: none;
+    }
   }
 `;

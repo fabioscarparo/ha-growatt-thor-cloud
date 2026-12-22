@@ -64,6 +64,29 @@ export function formatMinutes(minutes: number): string {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
+/** The locale and the options of a time, following the user's time format setting. */
+function timeStyle(hass: HomeAssistant): [string | undefined, Intl.DateTimeFormatOptions] {
+  const options: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+  const language = hass.locale?.language || hass.language;
+  switch (hass.locale?.time_format) {
+    case "12":
+      return [language, { ...options, hourCycle: "h12" }];
+    case "24":
+      return [language, { ...options, hourCycle: "h23" }];
+    case "system":
+      return [undefined, options];
+    default:
+      return [language, options];
+  }
+}
+
+/** "HH:MM" as the user reads times, e.g. "22:00" or "10:00 PM". */
+export function formatClockTime(hass: HomeAssistant, time: string): string {
+  const [hours, minutes] = time.split(":").map(Number);
+  const [locale, options] = timeStyle(hass);
+  return new Intl.DateTimeFormat(locale, options).format(new Date(2000, 0, 1, hours, minutes));
+}
+
 /** A time entity's "HH:MM:SS" state as "HH:MM"; undefined when not set. */
 export function formatClock(state?: string): string | undefined {
   const match = /^(\d{2}):(\d{2})/.exec(state ?? "");
@@ -71,13 +94,17 @@ export function formatClock(state?: string): string | undefined {
 }
 
 /** Format a Date with `options` in Home Assistant's time zone, falling back to browser time. */
-function formatInZone(hass: HomeAssistant, date: Date, options: Intl.DateTimeFormatOptions): string {
-  const language = hass.locale?.language || hass.language;
+function formatInZone(
+  hass: HomeAssistant,
+  date: Date,
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+): string {
   const timeZone = hass.config?.time_zone;
   try {
-    return new Intl.DateTimeFormat(language, { ...options, timeZone }).format(date);
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(date);
   } catch {
-    return new Intl.DateTimeFormat(language, options).format(date);
+    return new Intl.DateTimeFormat(locale, options).format(date);
   }
 }
 
@@ -93,7 +120,7 @@ function dayKey(date: Date, timeZone?: string): string {
 
 /** A Date's time ("22:00" / "10:00 PM") on Home Assistant's clock. */
 export function formatTimeInZone(hass: HomeAssistant, date: Date): string {
-  return formatInZone(hass, date, { hour: "2-digit", minute: "2-digit" });
+  return formatInZone(hass, date, ...timeStyle(hass));
 }
 
 /** A date as "18 lug" (or the time, when it is today on Home Assistant's clock). */
@@ -102,7 +129,7 @@ export function formatShortDate(hass: HomeAssistant, date: Date, now: Date = new
   if (dayKey(date, timeZone) === dayKey(now, timeZone)) {
     return formatTimeInZone(hass, date);
   }
-  return formatInZone(hass, date, { day: "numeric", month: "short" });
+  return formatInZone(hass, date, hass.locale?.language || hass.language, { day: "numeric", month: "short" });
 }
 
 /** A power sensor's state in W, whatever its unit; undefined when unknown. */

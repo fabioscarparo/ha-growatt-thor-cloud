@@ -19,7 +19,7 @@
  * Times are "HH:MM" on Home Assistant's clock (its configured time zone): that is how
  * the integration reads a start time, whatever the time zone of the browser.
  */
-import { formatAmount, formatMinutes, formatMoney } from "./format";
+import { formatAmount, formatClockTime, formatMinutes, formatMoney } from "./format";
 import { localize, type StringKey } from "./localize";
 import type { HomeAssistant } from "./types";
 
@@ -181,15 +181,6 @@ export function serviceData(form: BookingForm, deviceId: string): Record<string,
     data.every_day = form.start === "every_day";
   }
   return data;
-}
-
-/** "HH:MM" as the user's language writes times (e.g. "10:00 PM" in American English). */
-function formatClockTime(hass: HomeAssistant, time: string): string {
-  const [hours, minutes] = time.split(":").map(Number);
-  return new Intl.DateTimeFormat(hass.locale?.language || hass.language, {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(2000, 0, 1, hours, minutes));
 }
 
 /**

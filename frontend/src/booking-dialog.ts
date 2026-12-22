@@ -114,6 +114,16 @@ class ThorWallboxBooking extends LitElement {
 
   protected firstUpdated(): void {
     this._dialog?.showModal();
+    // The dialog focuses its first button; the arrow keys must start from the chosen one.
+    this.renderRoot.querySelector<HTMLElement>(".option.selected")?.focus();
+  }
+
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    // On small screens the message can be below the visible part of the dialog.
+    if (changed.has("_error") && this._error) {
+      this.renderRoot.querySelector(".alert")?.scrollIntoView({ block: "nearest" });
+    }
   }
 
   /** Close the dialog; `closed` follows. */
@@ -349,6 +359,11 @@ class ThorWallboxBooking extends LitElement {
       flex-direction: column;
       gap: 16px;
       padding: 0 24px;
+    }
+    /* On small screens the content scrolls: nothing shrinks to fit, or the message of a
+       failed action would be cut. */
+    .content > * {
+      flex: none;
     }
     .field {
       display: flex;

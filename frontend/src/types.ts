@@ -24,6 +24,8 @@ export interface DeviceRegistryEntry {
 export interface FrontendLocale {
   language: string;
   number_format?: string;
+  // "language", "system", "12" or "24".
+  time_format?: string;
 }
 
 export interface HomeAssistant {
