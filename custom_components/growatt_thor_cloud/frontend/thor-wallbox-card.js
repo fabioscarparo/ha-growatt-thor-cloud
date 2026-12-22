@@ -1153,7 +1153,7 @@ var C1=globalThis,H1=C1.ShadowRoot&&(C1.ShadyCSS===void 0||C1.ShadyCSS.nativeSha
               </option>`)}
         </select>
       </div>
-    `}async _call(C,V,M,r={}){if(!this._busy){this._busy=!0;try{await this.hass.callService(C,V,{entity_id:M,...r})}catch{}finally{this._busy=!1}}}};Y.styles=Y2,Y.properties={hass:{attribute:!1},_config:{state:!0},_links:{state:!0},_booking:{state:!0},_busy:{state:!0}};R("thor-wallbox-card",Y);var H5=window.customCards??=[];H5.some(L=>L.type==="thor-wallbox-card")||H5.push({type:"thor-wallbox-card",name:S(void 0,"card_name"),description:S(void 0,"card_description"),preview:!0,documentationURL:"https://github.com/fabioscarparo/ha-growatt-thor-cloud#wallbox-card"});console.info("%c THOR-WALLBOX-CARD %c 0.14.1 ","color: #fff; background: #43a047","");
+    `}async _call(C,V,M,r={}){if(!this._busy){this._busy=!0;try{await this.hass.callService(C,V,{entity_id:M,...r})}catch{}finally{this._busy=!1}}}};Y.styles=Y2,Y.properties={hass:{attribute:!1},_config:{state:!0},_links:{state:!0},_booking:{state:!0},_busy:{state:!0}};R("thor-wallbox-card",Y);var H5=window.customCards??=[];H5.some(L=>L.type==="thor-wallbox-card")||H5.push({type:"thor-wallbox-card",name:S(void 0,"card_name"),description:S(void 0,"card_description"),preview:!0,documentationURL:"https://github.com/fabioscarparo/ha-growatt-thor-cloud#wallbox-card"});console.info("%c THOR-WALLBOX-CARD %c 0.15.0 ","color: #fff; background: #43a047","");
 /*! Bundled license information:
 
 @lit/reactive-element/css-tag.js:

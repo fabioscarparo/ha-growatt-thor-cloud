@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.15.0
+### New
+- The messages of refused or failed actions are translated, in English and Italian. The reason
+  given by Growatt's cloud stays as it is.
+- *CT or meter* diagnostic binary sensor: whether the charger has a CT or meter connected to
+  measure the grid.
+- Wallbox card: one grid sensor for both directions, such as the charger's *Grid power*, works
+  as *Grid import* if it is negative while exporting, or as *Grid export* if it is negative
+  while importing. With one sensor, the grid circle shows the direction the power is going in.
+
+### Changed
+- The debug log masks the account name and the user id, in requests too.
+- The manifest declares the EV charging category.
+
+### Fixed
+- Wallbox card:
+  - a failed action no longer shows a second message in English over Home Assistant's own;
+  - the booking dialog shows the reason in the user's language, and fits all the limit types
+    on phones 320 px wide.
+
 ## 0.14.1
 ### Fixed
 - *General - Clock from Home Assistant* and the *Fast - Limit*, *Fast - Start* and *Boost - Type*
